@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model User {
+  id                  String     @id @default(cuid())
+  loginId             String     @unique
+  email               String?
+  name                String
+  role                Role
+  passwordHash        String
+  status              UserStatus @default(ACTIVE)
+  mustChangePassword  Boolean    @default(true)
+  failedLoginAttempts Int        @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  teacherProfile    TeacherProfile?
+  studentProfile    StudentProfile?
+  sessions          Session[]
+  auditLogsAsActor  AuditLog[]      @relation("AuditActor")
+  auditLogsAsTarget AuditLog[]      @relation("AuditTarget")
+  assessments       Assessment[]
+}
+
+model TeacherProfile {
+  id          String              @id @default(cuid())
+  userId      String              @unique
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeId  String              @unique
+  phone       String?
+  designation String?
+  assignments TeacherAssignment[]
+}
+
+model StudentProfile {
+  id              String  @id @default(cuid())
+  userId          String  @unique
+  user            User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentId       String  @unique
+  admissionNumber String? @unique
+  gradeId         String
+  grade           Grade   @relation(fields: [gradeId], references: [id])
+  sectionId       String
+  section         Section @relation(fields: [sectionId], references: [id])
+  rollNumber      String?
+  guardianName    String?
+  guardianPhone   String?
+}
+
+model Grade {
+  id          String              @id @default(cuid())
+  level       Int                 @unique
+  name        String
+  isOffered   Boolean             @default(true)
+  students    StudentProfile[]
+  assignments TeacherAssignment[]
+  subjects    GradeSubject[]
+  textbooks   Textbook[]
+  lessons     Lesson[]
+  assessments Assessment[]
+}
+
+model Section {
+  id          String              @id @default(cuid())
+  name        String              @unique
+  students    StudentProfile[]
+  assignments TeacherAssignment[]
+}
+
+model Subject {
+  id          String              @id @default(cuid())
+  name        String              @unique
+  code        String?             @unique
+  grades      GradeSubject[]
+  assignments TeacherAssignment[]
+  textbooks   Textbook[]
+  lessons     Lesson[]
+  assessments Assessment[]
+}
+
+model Textbook {
+  id        String          @id @default(cuid())
+  title     String
+  fileName  String
+  gradeId   String
+  subjectId String
+  grade     Grade           @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  subject   Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  chunks    TextbookChunk[]
+  createdAt DateTime        @default(now())
+
+  @@unique([gradeId, subjectId, fileName])
+}
+
+model Lesson {
+  id           String          @id @default(cuid())
+  gradeId      String
+  subjectId    String
+  lessonNumber Int
+  title        String
+  summary      String?
+  grade        Grade           @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  subject      Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  chunks       TextbookChunk[]
+  createdAt    DateTime        @default(now())
+
+  @@unique([gradeId, subjectId, lessonNumber])
+}
+
+model TextbookChunk {
+  id         String    @id @default(cuid())
+  textbookId String?
+  gradeId    String
+  subjectId  String
+  lessonId   String?
+  chunkIndex Int
+  content    String
+  pageNumber Int?
+  textbook   Textbook? @relation(fields: [textbookId], references: [id], onDelete: Cascade)
+  lesson     Lesson?   @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  createdAt  DateTime  @default(now())
+}
+
+enum AssessmentCategory {
+  MCQ
+  MATCH
+  DESCRIPTIVE
+}
+
+enum AssessmentStatus {
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+}
+
+model Assessment {
+  id               String               @id @default(cuid())
+  studentId        String
+  student          User                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  gradeId          String
+  grade            Grade                @relation(fields: [gradeId], references: [id])
+  subjectId        String
+  subject          Subject              @relation(fields: [subjectId], references: [id])
+  lessonId         String?
+  lessonLabel      String
+  topicFilter      String?
+  category         AssessmentCategory
+  questionCount    Int
+  timeLimitSeconds Int
+  status           AssessmentStatus     @default(IN_PROGRESS)
+  startedAt        DateTime             @default(now())
+  expiresAt        DateTime
+  submittedAt      DateTime?
+  totalScore       Float                @default(0)
+  maxScore         Float                @default(0)
+  percentage       Float                @default(0)
+  performanceLevel String?
+  aiReportJson     String?
+  questions        AssessmentQuestion[]
+  createdAt        DateTime             @default(now())
+}
+
+model AssessmentQuestion {
+  id                String     @id @default(cuid())
+  assessmentId      String
+  assessment        Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  orderIndex        Int
+  lessonTitle       String
+  topic             String
+  prompt            String
+  optionsJson       String?
+  answerKeyJson     String
+  explanation       String
+  studentAnswerJson String?
+  timeSpentSeconds  Int        @default(0)
+  isCorrect         Boolean?
+  marksAwarded      Float      @default(0)
+  maxMarks          Float      @default(1)
+  aiFeedbackJson    String?
+}
+
+model GradeSubject {
+  id        String  @id @default(cuid())
+  gradeId   String
+  subjectId String
+  grade     Grade   @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([gradeId, subjectId])
+}
+
+model TeacherAssignment {
+  id        String         @id @default(cuid())
+  teacherId String
+  gradeId   String
+  sectionId String
+  subjectId String
+  teacher   TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  grade     Grade          @relation(fields: [gradeId], references: [id])
+  section   Section        @relation(fields: [sectionId], references: [id])
+  subject   Subject        @relation(fields: [subjectId], references: [id])
+
+  @@unique([teacherId, gradeId, sectionId, subjectId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  actorId   String?
+  actor     User?    @relation("AuditActor", fields: [actorId], references: [id])
+  targetId  String?
+  target    User?    @relation("AuditTarget", fields: [targetId], references: [id])
+  metadata  String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+}
+
+model SiteContent {
+  id        String   @id @default(cuid())
+  section   String   @unique
+  data      String
+  updatedAt DateTime @updatedAt
+}
