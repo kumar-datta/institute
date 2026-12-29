@@ -9,7 +9,6 @@ import { LogoutButton } from "./LogoutButton";
 export interface NavItem {
   label: string;
   href: string;
-  badge?: string;
 }
 
 interface PortalShellProps {
@@ -48,7 +47,9 @@ export function PortalShell({
 
       <nav className="flex-1 space-y-1 p-3">
         {navItems.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive =
+            pathname === item.href ||
+            (item.href.split("/").length > 2 && pathname.startsWith(`${item.href}/`));
           return (
             <Link
               key={item.label}
@@ -61,11 +62,6 @@ export function PortalShell({
               }`}
             >
               <span>{item.label}</span>
-              {item.badge && (
-                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                  {item.badge}
-                </span>
-              )}
             </Link>
           );
         })}
@@ -85,7 +81,7 @@ export function PortalShell({
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block">
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block print:hidden">
         {sidebarContent}
       </aside>
 
@@ -112,7 +108,7 @@ export function PortalShell({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+        <header className="sticky top-0 z-30 flex print:hidden items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"

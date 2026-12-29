@@ -1,25 +1,56 @@
 import Link from "next/link";
 import { Role, UserStatus } from "@prisma/client";
 import {
-  Users,
-  UserCheck,
-  BookOpen,
   UserPlus,
   KeyRound,
   Activity,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { closeExpiredTests } from "@/lib/assessments";
+import { ColumnChart } from "@/components/ui/Charts";
+import {
+  averageScores,
+  collections,
+  parseRange,
+  pendingDues,
+  Range,
+  studentsNeedingHelp,
+} from "@/lib/dashboard";
+import { formatPaise } from "@/lib/money";
+import { academicYear, formatDateTime } from "@/lib/time";
 
-export default async function AdminDashboardPage() {
+const RANGES: [Range, string][] = [
+  ["today", "Today"],
+  ["month", "This month"],
+  ["overall", "Overall"],
+];
+
+const CHART_TITLE: Record<Range, string> = {
+  today: "Collected each day, last 14 days",
+  month: "Collected each day this month",
+  overall: "Collected each month",
+};
+
+export default async function AdminDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ range?: string }>;
+}) {
   const user = await requireRole([Role.ADMIN]);
+  const range = parseRange((await searchParams).range);
+  await closeExpiredTests();
 
   const [
     totalStudents,
     totalTeachers,
-    activeClasses,
     recentUsers,
     recentLogs,
+    demoAccounts,
+    money,
+    dues,
+    scores,
+    needHelp,
   ] = await Promise.all([
     prisma.user.count({
       where: { role: Role.STUDENT, status: UserStatus.ACTIVE },
@@ -27,7 +58,6 @@ export default async function AdminDashboardPage() {
     prisma.user.count({
       where: { role: Role.TEACHER, status: UserStatus.ACTIVE },
     }),
-    prisma.grade.count({ where: { isOffered: true } }),
     prisma.user.findMany({
       where: { role: { in: [Role.TEACHER, Role.STUDENT] } },
       orderBy: { createdAt: "desc" },
@@ -49,6 +79,11 @@ export default async function AdminDashboardPage() {
         target: { select: { name: true, loginId: true } },
       },
     }),
+    prisma.user.count({ where: { loginId: { startsWith: "DEMO-" } } }),
+    collections(range),
+    pendingDues(),
+    averageScores(),
+    studentsNeedingHelp(),
   ]);
 
   return (
@@ -60,64 +95,143 @@ export default async function AdminDashboardPage() {
             Welcome back, {user.name}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Manage teacher and student accounts, assignments, and portal security.
+            Fees, results and accounts at a glance.
           </p>
         </div>
       </div>
 
+      {demoAccounts > 0 && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          These figures include sample data: {demoAccounts} accounts whose login IDs start with
+          DEMO-.
+        </p>
+      )}
+
+      {/* Money collected */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-medium text-slate-500">Fees collected</h2>
+            <div className="mt-1 text-3xl font-extrabold text-slate-900">
+              {formatPaise(money.totalPaise)}
+            </div>
+          </div>
+          <nav aria-label="Period" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+            {RANGES.map(([key, label]) => (
+              <Link
+                key={key}
+                href={`/admin?range=${key}`}
+                scroll={false}
+                aria-current={range === key ? "page" : undefined}
+                className={`rounded-lg px-4 py-1.5 text-sm font-semibold ${
+                  range === key ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
+                }`}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <h3 className="mb-5 mt-6 text-xs font-semibold text-slate-500">{CHART_TITLE[range]}</h3>
+        <ColumnChart
+          title={CHART_TITLE[range]}
+          formatTick="rupees"
+          points={money.points.map((p) => ({
+            label: p.label,
+            detail: p.detail,
+            value: p.paise / 100,
+            display: formatPaise(p.paise),
+          }))}
+        />
+      </section>
+
       {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">
-              Active Students
-            </span>
-            <Users className="h-5 w-5 text-indigo-600" />
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-slate-900">
-            {totalStudents}
-          </div>
-        </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[
+          {
+            label: `Fees due, ${academicYear()}`,
+            value: formatPaise(dues.totalPaise),
+            note: `${dues.students} student${dues.students === 1 ? "" : "s"}`,
+            href: "/admin/fees",
+          },
+          { label: "Active students", value: totalStudents, note: "", href: "/admin/students" },
+          { label: "Active teachers", value: totalTeachers, note: "", href: "/admin/teachers" },
+        ].map((card) => (
+          <Link
+            key={card.label}
+            href={card.href}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300"
+          >
+            <div className="text-sm font-medium text-slate-500">{card.label}</div>
+            <div className="mt-2 text-2xl font-extrabold text-slate-900">{card.value}</div>
+            {card.note && <div className="text-xs text-slate-500">{card.note}</div>}
+          </Link>
+        ))}
+      </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">
-              Active Teachers
-            </span>
-            <UserCheck className="h-5 w-5 text-emerald-600" />
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-slate-900">
-            {totalTeachers}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">
-              Active Classes
-            </span>
-            <BookOpen className="h-5 w-5 text-amber-600" />
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-slate-900">
-            {activeClasses}
-          </div>
-          <div className="mt-1 text-xs text-slate-400">
-            Grades 1–12 pre-seeded
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">
-              Recently Added
-            </span>
-            <UserPlus className="h-5 w-5 text-violet-600" />
-          </div>
-          <div className="mt-3 text-3xl font-extrabold text-slate-900">
-            {recentUsers.length}
-          </div>
-          <div className="mt-1 text-xs text-slate-400">Latest accounts</div>
-        </div>
+      {/* Student performance */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2">
+          <h2 className="text-base font-bold text-slate-900">Average test scores</h2>
+          {scores.classes.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-500">No marked tests yet.</p>
+          ) : (
+            <table className="mt-4 min-w-full text-sm tabular-nums">
+              <thead className="text-xs text-slate-500">
+                <tr>
+                  <th className="py-2 pr-4 text-left font-semibold">Class</th>
+                  {scores.subjects.map((name) => (
+                    <th key={name} className="px-2 py-2 text-right font-semibold">
+                      {name}
+                    </th>
+                  ))}
+                  <th className="px-2 py-2 text-right font-semibold">All</th>
+                  <th className="py-2 pl-2 text-right font-semibold">Tests</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {scores.classes.map((c) => (
+                  <tr key={c.name}>
+                    <th className="whitespace-nowrap py-2.5 pr-4 text-left font-semibold text-slate-900">
+                      {c.name}
+                    </th>
+                    {c.bySubject.map((avg, i) => (
+                      <td key={scores.subjects[i]} className="px-2 py-2.5 text-right">
+                        {avg === null ? "—" : `${avg}%`}
+                      </td>
+                    ))}
+                    <td className="px-2 py-2.5 text-right font-semibold text-slate-900">
+                      {c.average}%
+                    </td>
+                    <td className="py-2.5 pl-2 text-right text-slate-500">{c.tests}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h2 className="text-base font-bold text-slate-900">Students who need help</h2>
+          <p className="text-xs text-slate-500">Average under 50% over two or more tests</p>
+          {needHelp.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-500">None right now.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-slate-100 text-sm">
+              {needHelp.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <Link
+                    href={`/admin/results/${s.id}`}
+                    className="font-semibold text-indigo-700 hover:text-indigo-800"
+                  >
+                    {s.name}
+                    <span className="block text-xs font-normal text-slate-500">{s.gradeName}</span>
+                  </Link>
+                  <span className="font-semibold text-slate-900">{s.average}%</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
 
       {/* Quick Actions */}
@@ -209,7 +323,7 @@ export default async function AdminDashboardPage() {
                       {log.action.replaceAll("_", " ")}
                     </span>
                     <span className="text-xs text-slate-400">
-                      {new Date(log.createdAt).toLocaleString()}
+                      {formatDateTime(log.createdAt)}
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-slate-500">

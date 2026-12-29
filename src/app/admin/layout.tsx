@@ -6,7 +6,10 @@ const ADMIN_NAV = [
   { label: "Dashboard", href: "/admin" },
   { label: "Teachers", href: "/admin/teachers" },
   { label: "Students", href: "/admin/students" },
+  { label: "Fees", href: "/admin/fees" },
+  { label: "Results", href: "/admin/results" },
   { label: "Books and Lessons", href: "/admin/content" },
+  { label: "Announcements", href: "/admin/announcements" },
   { label: "Change Password", href: "/change-password" },
 ];
 
