@@ -1,0 +1,393 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Clock, Send } from "lucide-react";
+import { Modal, primaryButton, secondaryButton } from "@/components/ui/Modal";
+import { Heading, TestHeading } from "./TestHeading";
+
+type Answer = { selectedOption?: string; mapping?: Record<string, string>; text?: string };
+type Reason = "STUDENT" | "TIME" | "TAB_SWITCH";
+
+interface Question {
+  id: string;
+  prompt: string;
+  topic: string;
+  maxMarks: number;
+  options: Record<string, unknown> | null;
+  answer: Answer | null;
+  timeSpentSeconds: number;
+}
+
+/** Browsers drop a request sent while the page closes if it is over 64 KB. */
+const KEEPALIVE_LIMIT_BYTES = 60_000;
+const FOCUS_LOST_MS = 1000;
+const TYPING_PAUSE_MS = 800;
+const BLOCKED_KEYS = new Set(["c", "x", "a", "p", "s"]);
+
+const isAnswered = (a?: Answer) =>
+  Boolean(a?.selectedOption || a?.text?.trim() || Object.values(a?.mapping ?? {}).some(Boolean));
+
+function formatTime(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export function TestRunner({
+  testId,
+  heading,
+  msLeft,
+  questions,
+}: {
+  testId: string;
+  heading: Heading;
+  msLeft: number;
+  questions: Question[];
+}) {
+  const router = useRouter();
+  const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
+    Object.fromEntries(questions.flatMap((q) => (q.answer ? [[q.id, q.answer]] : [])))
+  );
+  const [remaining, setRemaining] = useState(msLeft);
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [failedReason, setFailedReason] = useState<Reason | null>(null);
+
+  // Read by event handlers that outlive a render.
+  const latest = useRef(answers);
+  const unsaved = useRef(new Set<string>());
+  const seconds = useRef<Record<string, number>>(
+    Object.fromEntries(questions.map((q) => [q.id, q.timeSpentSeconds]))
+  );
+  const active = useRef(questions[0]?.id);
+  const submitted = useRef(false);
+  const mounted = useRef(false);
+  const saveTimers = useRef<Record<string, number>>({});
+
+  const submit = useCallback(
+    async (reason: Reason) => {
+      if (submitted.current) return;
+      submitted.current = true;
+      setSending(true);
+      setFailedReason(null);
+      setConfirming(false);
+
+      const size = (v: unknown) => new Blob([JSON.stringify(v)]).size;
+      const payload: object[] = [];
+      let used = 100;
+      // Answers that are not saved yet go first, in case space runs out.
+      const ordered = [...questions].sort(
+        (a, b) => Number(unsaved.current.has(b.id)) - Number(unsaved.current.has(a.id))
+      );
+      for (const q of ordered) {
+        const entry = {
+          questionId: q.id,
+          timeSpentSeconds: seconds.current[q.id],
+          ...(unsaved.current.has(q.id) ? { answer: latest.current[q.id] } : {}),
+        };
+        used += size(entry) + 1;
+        if (used > KEEPALIVE_LIMIT_BYTES) break;
+        payload.push(entry);
+      }
+
+      try {
+        const res = await fetch(`/api/student/assessments/${testId}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason, answers: payload }),
+          keepalive: true,
+        });
+        if (!res.ok) throw new Error();
+        router.refresh();
+      } catch {
+        submitted.current = false;
+        setSending(false);
+        setFailedReason(reason);
+      }
+    },
+    [questions, router, testId]
+  );
+
+  const save = useCallback(
+    async (questionId: string) => {
+      const answer = latest.current[questionId];
+      try {
+        const res = await fetch(`/api/student/assessments/${testId}/answer`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            questionId,
+            answer,
+            timeSpentSeconds: seconds.current[questionId],
+          }),
+        });
+        if (res.ok && latest.current[questionId] === answer) unsaved.current.delete(questionId);
+      } catch {
+        // It stays in the unsaved list and is sent again with the submit.
+      }
+    },
+    [testId]
+  );
+
+  function change(questionId: string, answer: Answer) {
+    if (submitted.current) return;
+    active.current = questionId;
+    latest.current = { ...latest.current, [questionId]: answer };
+    unsaved.current.add(questionId);
+    setAnswers(latest.current);
+    window.clearTimeout(saveTimers.current[questionId]);
+    saveTimers.current[questionId] = window.setTimeout(
+      () => save(questionId),
+      answer.text === undefined ? 0 : TYPING_PAUSE_MS
+    );
+  }
+
+  // Timer. It counts from the server's remaining time, so a wrong clock on the
+  // student's device makes no difference.
+  useEffect(() => {
+    const endsAt = performance.now() + msLeft;
+    const timer = window.setInterval(() => {
+      const left = endsAt - performance.now();
+      setRemaining(left);
+      if (active.current) seconds.current[active.current] += 1;
+      if (left <= 0) {
+        window.clearInterval(timer);
+        submit("TIME");
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [msLeft, submit]);
+
+  // Leaving the page ends the test.
+  useEffect(() => {
+    let focusTimer = 0;
+    const leave = () => submit("TAB_SWITCH");
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    const onBlur = () => {
+      window.clearTimeout(focusTimer);
+      focusTimer = window.setTimeout(() => {
+        if (!document.hasFocus()) leave();
+      }, FOCUS_LOST_MS);
+    };
+    const onFocus = () => window.clearTimeout(focusTimer);
+
+    mounted.current = true;
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      // Following a link inside the app does not fire pagehide. The short wait
+      // ignores React's extra unmount during development.
+      mounted.current = false;
+      window.setTimeout(() => {
+        if (!mounted.current) leave();
+      }, 0);
+    };
+  }, [submit]);
+
+  // Copying, pasting, printing and saving are switched off.
+  useEffect(() => {
+    const stop = (e: Event) => e.preventDefault();
+    const onSelect = (e: Event) => {
+      if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && BLOCKED_KEYS.has(e.key.toLowerCase())) e.preventDefault();
+    };
+    const events = ["copy", "cut", "paste", "contextmenu", "dragstart", "drop"];
+    events.forEach((name) => document.addEventListener(name, stop));
+    document.addEventListener("selectstart", onSelect);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      events.forEach((name) => document.removeEventListener(name, stop));
+      document.removeEventListener("selectstart", onSelect);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
+
+  const left = questions.filter((q) => !isAnswered(answers[q.id])).length;
+
+  return (
+    <>
+      <p className="hidden print:block">Test questions cannot be printed.</p>
+      <div className="select-none space-y-6 print:hidden">
+        <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
+          <TestHeading heading={heading} />
+          <div className="flex items-center gap-3">
+            <div
+              role="timer"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-sm font-bold ${
+                remaining < 60_000 ? "bg-red-100 text-red-700" : "bg-indigo-50 text-indigo-700"
+              }`}
+            >
+              <Clock className="h-4 w-4" />
+              {formatTime(remaining)}
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              disabled={sending}
+              className={primaryButton}
+            >
+              <Send className="h-4 w-4" />
+              {sending ? "Submitting..." : "Submit"}
+            </button>
+          </div>
+        </div>
+
+        {failedReason && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            Your test could not be sent. Check your internet connection. Do not close this page.
+            <button type="button" onClick={() => submit(failedReason)} className={primaryButton}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        <fieldset disabled={sending || failedReason !== null} className="space-y-4">
+          {questions.map((q, i) => (
+            <section
+              key={q.id}
+              onPointerDown={() => {
+                active.current = q.id;
+              }}
+              onFocus={() => {
+                active.current = q.id;
+              }}
+              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+            >
+              <div className="flex justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  Question {i + 1} of {questions.length}
+                </span>
+                <span className="font-semibold">
+                  {q.maxMarks} mark{q.maxMarks === 1 ? "" : "s"}
+                </span>
+              </div>
+              <h2 className="mt-2 text-base font-semibold text-slate-900">{q.prompt}</h2>
+              <AnswerInput
+                category={heading.category}
+                question={q}
+                answer={answers[q.id] ?? {}}
+                onChange={(a) => change(q.id, a)}
+              />
+            </section>
+          ))}
+        </fieldset>
+      </div>
+
+      {confirming && (
+        <Modal title="Submit your test?" onClose={() => setConfirming(false)}>
+          <p className="mt-3 text-sm text-slate-600">
+            {left === 0
+              ? "You have answered every question."
+              : `You have not answered ${left} question${left === 1 ? "" : "s"}.`}{" "}
+            You cannot change your answers after this.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirming(false)} className={secondaryButton}>
+              Keep working
+            </button>
+            <button type="button" onClick={() => submit("STUDENT")} className={primaryButton}>
+              Submit test
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function AnswerInput({
+  category,
+  question,
+  answer,
+  onChange,
+}: {
+  category: Heading["category"];
+  question: Question;
+  answer: Answer;
+  onChange: (answer: Answer) => void;
+}) {
+  if (category === "MCQ") {
+    return (
+      <div role="radiogroup" className="mt-4 grid gap-2.5 sm:grid-cols-2">
+        {["A", "B", "C", "D"].map((letter) => {
+          const selected = answer.selectedOption === letter;
+          return (
+            <button
+              key={letter}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange({ selectedOption: letter })}
+              className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-left text-sm transition ${
+                selected
+                  ? "border-indigo-600 bg-indigo-50 text-indigo-900"
+                  : "border-slate-200 hover:border-indigo-300"
+              }`}
+            >
+              <span className="font-bold">{letter}.</span>
+              <span>{String(question.options?.[letter] ?? "")}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (category === "MATCH") {
+    const columnA = (question.options?.columnA as string[]) ?? [];
+    const columnB = (question.options?.columnB as string[]) ?? [];
+    const mapping = answer.mapping ?? {};
+    return (
+      <div className="mt-4 space-y-2.5">
+        {columnA.map((item) => (
+          <label
+            key={item}
+            className="grid gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 sm:items-center"
+          >
+            <span className="text-sm font-medium text-slate-900">{item}</span>
+            <select
+              value={mapping[item] ?? ""}
+              onChange={(e) => onChange({ mapping: { ...mapping, [item]: e.target.value } })}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            >
+              <option value="">Choose a match</option>
+              {columnB.map((right) => (
+                <option key={right} value={right}>
+                  {right}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <textarea
+      rows={6}
+      maxLength={5000}
+      autoComplete="off"
+      spellCheck={false}
+      aria-label={question.prompt}
+      value={answer.text ?? ""}
+      onChange={(e) => onChange({ text: e.target.value })}
+      placeholder="Write your answer in your own words"
+      className="mt-4 w-full select-text rounded-xl border border-slate-300 p-3 text-sm focus:border-indigo-500 focus:outline-none"
+    />
+  );
+}
