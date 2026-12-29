@@ -8,7 +8,7 @@ import {
 } from "@/lib/auth";
 import { normalizeLoginId } from "@/lib/id-generator";
 import { logAudit } from "@/lib/audit";
-import { checkIpRateLimit } from "@/lib/rate-limit";
+import { allowAccountAttempt, allowIpAttempt } from "@/lib/rate-limit";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 15;
@@ -27,13 +27,12 @@ export async function POST(req: NextRequest) {
     req.headers.get("x-real-ip") ||
     "unknown";
 
-  const rate = checkIpRateLimit(ipAddress);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "Too many login attempts. Please try again shortly." },
+  const tooMany = () =>
+    NextResponse.json(
+      { error: "Too many login attempts. Please try again in 5 minutes." },
       { status: 429 }
     );
-  }
+  if (!allowIpAttempt(ipAddress)) return tooMany();
 
   let body: {
     loginId?: string;
@@ -56,6 +55,7 @@ export async function POST(req: NextRequest) {
   }
 
   const loginId = normalizeLoginId(rawLoginId);
+  if (!allowAccountAttempt(loginId)) return tooMany();
   const user = await prisma.user.findUnique({
     where: { loginId },
     include: {
@@ -96,39 +96,7 @@ export async function POST(req: NextRequest) {
     const nextAttempts = user.failedLoginAttempts + 1;
     const shouldLock = nextAttempts >= MAX_FAILED_ATTEMPTS;
 
-    // Verify student's entered Class / Standard matches their registered standard
-  if (role === Role.STUDENT) {
-    const enteredStandard = Number(body.standard);
-    const registeredLevel = user.studentProfile?.grade?.level;
-    if (
-      !Number.isInteger(enteredStandard) ||
-      enteredStandard < 1 ||
-      enteredStandard > 12 ||
-      enteredStandard !== registeredLevel
-    ) {
-      await logAudit({
-        action: "LOGIN_FAILED",
-        targetId: user.id,
-        metadata: {
-          loginId,
-          portalRole: role,
-          reason: "standard_mismatch",
-          enteredStandard,
-          registeredLevel,
-        },
-        ipAddress,
-      });
-      return NextResponse.json(
-        {
-          error:
-            "Entered Class / Standard does not match your registered student details.",
-        },
-        { status: 401 }
-      );
-    }
-  }
-
-  await prisma.user.update({
+    await prisma.user.update({
       where: { id: user.id },
       data: {
         failedLoginAttempts: shouldLock ? 0 : nextAttempts,

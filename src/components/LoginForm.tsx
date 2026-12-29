@@ -32,7 +32,7 @@ const ROLE_META: Record<
   admin: {
     heading: "Admin Login",
     idLabel: "Admin ID",
-    idPlaceholder: "e.g. bala@edu.ac.in",
+    idPlaceholder: "Your admin ID",
     subtitle: "Manage teachers, students, and institute settings.",
   },
   teacher: {

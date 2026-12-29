@@ -134,7 +134,8 @@ export async function createTest(req: TestRequest): Promise<CreateResult> {
           subjectName: req.subjectName,
           lessonLabel,
           topicFilter: req.topicFilter,
-          count: Math.min(size, req.count - fresh.size),
+          // A few more than needed, as some do not pass the checks. All are kept.
+          count: Math.min(size, Math.ceil((req.count - fresh.size) * 1.4)),
           context,
           avoid: [...own, ...fresh.values()].map((q) =>
             category === "MATCH" ? `${q.topic}: ${q.answerKeyJson}` : q.prompt
@@ -172,6 +173,10 @@ export async function createTest(req: TestRequest): Promise<CreateResult> {
   // Sample questions are only for when the AI is switched off or failing.
   if ((problem || !hasAiKey()) && available.length < req.count) {
     available = [...available, ...shuffle(samples)];
+  }
+  // The AI answered, but none of its questions could be confirmed.
+  if (available.length === 0 && hasAiKey() && !problem) {
+    problem = new AiError("No question passed the answer check.");
   }
   if (available.length === 0 && problem) {
     const minutes =

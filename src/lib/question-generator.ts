@@ -69,9 +69,11 @@ const RULES: Record<AssessmentCategory, string> = {
     "Exactly one option must be right and the other three clearly wrong. All four must be different. " +
     "The explanation says in one or two sentences why the answer is right. It never mentions option letters.",
   MATCH:
-    "Each question has exactly 4 pairs. Every left item must fit only its own right item. " +
+    "Each question has exactly 4 pairs. Every right item must be true of only one left item. " +
+    "Never use two names for the same thing, or a group together with one of its members, as left items. " +
     "Keep items under 12 words. Leave the prompt as an instruction to match the columns.",
   DESCRIPTIVE:
+    "Stay at the level of the class and ask only for what the material covers. " +
     "Each question is worth 5 marks and can be answered in 3 to 6 sentences. Give 3 to 5 key concepts, " +
     "a reference answer of at most 80 words, and one sentence on how to give marks.",
 };
@@ -92,13 +94,19 @@ const TYPE_NAME: Record<AssessmentCategory, string> = {
 };
 
 export async function generateQuestions(req: GenerateRequest): Promise<QuestionDraft[]> {
+  const indian = /telugu|hindi/i.test(req.subjectName);
   const material =
     req.context.length > 0
       ? req.context.map((c) => `[${c.lessonTitle}]\n${c.summary}`).join("\n\n")
       : "No lesson material is available. Ask general questions that suit this class and subject, " +
-        "only about facts you are certain of.";
+        "only about facts you are certain of." +
+        // Tried with the real service: it got poets, titles and proverbs wrong.
+        (indian
+          ? " Ask only about everyday words, numbers, opposites, plurals and simple sentences. " +
+            "Never ask about poets, books, titles, history or proverbs."
+          : "");
   // Telugu and Hindi letters take up far more of the reply than English ones.
-  const wide = /telugu|hindi/i.test(req.subjectName) ? 2 : 1;
+  const wide = indian ? 2 : 1;
 
   const raw = await callAiJson([
     {
@@ -120,6 +128,7 @@ Topic: ${req.topicFilter ?? "any"}
 Lesson material:
 ${material}
 
+Each question must test something different.
 ${RULES[req.category]}${
         req.avoid.length > 0
           ? `\n\nDo not repeat these questions:\n${req.avoid
@@ -143,7 +152,83 @@ ${RULES[req.category]}${
     .filter((q): q is QuestionDraft => q !== null)
     .slice(0, req.count);
   if (drafts.length === 0) throw new AiError("None of the AI's questions passed the checks.");
-  return drafts;
+  return req.category === "DESCRIPTIVE" ? drafts : confirmAnswers(drafts, req);
+}
+
+/**
+ * Has the AI answer the questions again without seeing the answers. Questions
+ * where the two do not agree, or that have more than one answer, are dropped.
+ */
+async function confirmAnswers(
+  drafts: QuestionDraft[],
+  req: GenerateRequest
+): Promise<QuestionDraft[]> {
+  const matching = req.category === "MATCH";
+  const questions = drafts.map((d, i) => {
+    const o = JSON.parse(d.optionsJson!);
+    return matching
+      ? {
+          number: i + 1,
+          left: o.columnA as string[],
+          right: Object.fromEntries(
+            (o.columnB as string[])
+              .slice()
+              .sort()
+              .map((item, n) => ["ABCDEF"[n], item])
+          ) as Record<string, string>,
+        }
+      : { number: i + 1, question: d.prompt, options: o as Record<string, string> };
+  });
+  const raw = await callAiJson(
+    [
+      {
+        role: "system",
+        content:
+          "You check school test questions before students see them. Be strict. Reply with JSON only.",
+      },
+      {
+        role: "user",
+        content: `Answer these ${req.gradeName} ${req.subjectName} questions.
+${JSON.stringify(questions)}
+
+${
+  matching
+    ? "answer: the letters of the right items, in the order of the left items, such as BDAC. " +
+      "sound is false if any right item is also true of another left item, or two left items mean the same thing."
+    : "answer: the letter of the right option. " +
+      "sound is false if no option is right, more than one could be right, or the question rests on something false or made up."
+} Also set sound to false when you are not certain of the facts, including the meaning of any Telugu or Hindi word.`,
+      },
+    ],
+    {
+      schemaName: "check",
+      schema: object({
+        results: {
+          type: "array",
+          items: object({ number: { type: "integer" }, answer: text, sound: { type: "boolean" } }),
+        },
+      }),
+      temperature: 0,
+      effort: "medium",
+      maxTokens: 1200 + drafts.length * 200,
+      maxWaitMs: req.maxWaitMs,
+    }
+  );
+  const results = (raw as { results?: unknown } | null)?.results;
+  const good = drafts.filter((d, i) => {
+    const result = Array.isArray(results) ? results.find((x) => x?.number === i + 1) : null;
+    if (result?.sound !== true) return false;
+    const answer = str(result.answer, 20).toUpperCase().replace(/[^A-F]/g, "");
+    const key = JSON.parse(d.answerKeyJson);
+    const q = questions[i];
+    if (!("left" in q)) return answer === key.correctOption;
+    return (
+      answer.length === q.left!.length &&
+      q.left!.every((item, n) => q.right![answer[n]] === key.mapping[item])
+    );
+  });
+  console.info(`AI check: kept ${good.length} of ${drafts.length} questions`);
+  return good;
 }
 
 const str = (value: unknown, max = 2000): string =>

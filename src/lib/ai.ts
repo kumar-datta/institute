@@ -81,6 +81,8 @@ export async function callAiJson(
     schema: object;
     maxTokens: number;
     temperature?: number;
+    /** How much the model thinks first, where it can be set. */
+    effort?: "low" | "medium";
     /** The longest total time to wait for the service's limit to clear. */
     maxWaitMs?: number;
   }
@@ -101,7 +103,7 @@ export async function callAiJson(
         ],
     temperature: options.temperature ?? 0.4,
     max_completion_tokens: options.maxTokens,
-    ...(strict ? { reasoning_effort: "low", include_reasoning: false } : {}),
+    ...(strict ? { reasoning_effort: options.effort ?? "low", include_reasoning: false } : {}),
     response_format: strict
       ? {
           type: "json_schema",
