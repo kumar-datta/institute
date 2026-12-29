@@ -10,7 +10,7 @@ import { CATEGORY_LABEL } from "./test/TestHeading";
 import { ScoreTrend } from "./ui/Charts";
 import { PageHeader } from "./ui/PageHeader";
 
-const REASON = { STUDENT: "Submitted", TIME: "Time ran out", TAB_SWITCH: "Left the page" } as const;
+const REASON = { STUDENT: "Submitted", TIME: "Time ran out", TAB_SWITCH: "Left the page", EXIT_FULLSCREEN: "Left full screen" } as const;
 const TREND_TESTS = 20;
 
 export async function StudentProgressPage({

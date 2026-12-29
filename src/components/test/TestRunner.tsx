@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, Send } from "lucide-react";
 import { Modal, primaryButton, secondaryButton } from "@/components/ui/Modal";
+import { hasFullScreen, leaveFullScreen } from "./full-screen";
 import { Heading, TestHeading } from "./TestHeading";
 
 type Answer = { selectedOption?: string; mapping?: Record<string, string>; text?: string };
-type Reason = "STUDENT" | "TIME" | "TAB_SWITCH";
+type Reason = "STUDENT" | "TIME" | "TAB_SWITCH" | "EXIT_FULLSCREEN";
 
 interface Question {
   id: string;
@@ -22,6 +23,8 @@ interface Question {
 /** Browsers drop a request sent while the page closes if it is over 64 KB. */
 const KEEPALIVE_LIMIT_BYTES = 60_000;
 const FOCUS_LOST_MS = 1000;
+/** Switching tabs also ends full screen. The wait lets the tab switch be recorded instead. */
+const FULL_SCREEN_LOST_MS = 150;
 const TYPING_PAUSE_MS = 800;
 const BLOCKED_KEYS = new Set(["c", "x", "a", "p", "s"]);
 
@@ -161,6 +164,7 @@ export function TestRunner({
   // Leaving the page ends the test.
   useEffect(() => {
     let focusTimer = 0;
+    let screenTimer = 0;
     const leave = () => submit("TAB_SWITCH");
     const onVisibility = () => {
       if (document.visibilityState === "hidden") leave();
@@ -173,13 +177,24 @@ export function TestRunner({
     };
     const onFocus = () => window.clearTimeout(focusTimer);
 
+    const checkFullScreen = () => {
+      window.clearTimeout(screenTimer);
+      if (hasFullScreen() && !document.fullscreenElement) {
+        screenTimer = window.setTimeout(() => submit("EXIT_FULLSCREEN"), FULL_SCREEN_LOST_MS);
+      }
+    };
+
     mounted.current = true;
+    checkFullScreen();
+    document.addEventListener("fullscreenchange", checkFullScreen);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", leave);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     return () => {
       window.clearTimeout(focusTimer);
+      window.clearTimeout(screenTimer);
+      document.removeEventListener("fullscreenchange", checkFullScreen);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("blur", onBlur);
@@ -188,7 +203,9 @@ export function TestRunner({
       // ignores React's extra unmount during development.
       mounted.current = false;
       window.setTimeout(() => {
-        if (!mounted.current) leave();
+        if (mounted.current) return;
+        leave();
+        leaveFullScreen();
       }, 0);
     };
   }, [submit]);
@@ -218,73 +235,75 @@ export function TestRunner({
   return (
     <>
       <p className="hidden print:block">Test questions cannot be printed.</p>
-      <div className="select-none space-y-6 print:hidden">
-        <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
-          <TestHeading heading={heading} />
-          <div className="flex items-center gap-3">
-            <div
-              role="timer"
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-sm font-bold ${
-                remaining < 60_000 ? "bg-red-100 text-red-700" : "bg-indigo-50 text-indigo-700"
-              }`}
-            >
-              <Clock className="h-4 w-4" />
-              {formatTime(remaining)}
-            </div>
-            <button
-              type="button"
-              onClick={() => setConfirming(true)}
-              disabled={sending}
-              className={primaryButton}
-            >
-              <Send className="h-4 w-4" />
-              {sending ? "Submitting..." : "Submit"}
-            </button>
-          </div>
-        </div>
-
-        {failedReason && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            Your test could not be sent. Check your internet connection. Do not close this page.
-            <button type="button" onClick={() => submit(failedReason)} className={primaryButton}>
-              Try again
-            </button>
-          </div>
-        )}
-
-        <fieldset disabled={sending || failedReason !== null} className="space-y-4">
-          {questions.map((q, i) => (
-            <section
-              key={q.id}
-              onPointerDown={() => {
-                active.current = q.id;
-              }}
-              onFocus={() => {
-                active.current = q.id;
-              }}
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
-            >
-              <div className="flex justify-between gap-2 text-xs text-slate-500">
-                <span>
-                  Question {i + 1} of {questions.length}
-                </span>
-                <span className="font-semibold">
-                  {q.maxMarks} mark{q.maxMarks === 1 ? "" : "s"}
-                </span>
+      <div className="fixed inset-0 z-40 select-none overflow-y-auto bg-slate-50 p-4 print:hidden sm:p-6">
+        <div className="mx-auto max-w-5xl space-y-6">
+          <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
+            <TestHeading heading={heading} />
+            <div className="flex items-center gap-3">
+              <div
+                role="timer"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-sm font-bold ${
+                  remaining < 60_000 ? "bg-red-100 text-red-700" : "bg-indigo-50 text-indigo-700"
+                }`}
+              >
+                <Clock className="h-4 w-4" />
+                {formatTime(remaining)}
               </div>
-              <h2 className="mt-2 text-base font-semibold text-slate-900">{q.prompt}</h2>
-              <AnswerInput
-                category={heading.category}
-                question={q}
-                answer={answers[q.id] ?? {}}
-                onChange={(a) => change(q.id, a)}
-              />
-            </section>
-          ))}
-        </fieldset>
+              <button
+                type="button"
+                onClick={() => setConfirming(true)}
+                disabled={sending}
+                className={primaryButton}
+              >
+                <Send className="h-4 w-4" />
+                {sending ? "Submitting..." : "Submit"}
+              </button>
+            </div>
+          </div>
+
+          {failedReason && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
+              Your test could not be sent. Check your internet connection. Do not close this page.
+              <button type="button" onClick={() => submit(failedReason)} className={primaryButton}>
+                Try again
+              </button>
+            </div>
+          )}
+
+          <fieldset disabled={sending || failedReason !== null} className="space-y-4">
+            {questions.map((q, i) => (
+              <section
+                key={q.id}
+                onPointerDown={() => {
+                  active.current = q.id;
+                }}
+                onFocus={() => {
+                  active.current = q.id;
+                }}
+                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+              >
+                <div className="flex justify-between gap-2 text-xs text-slate-500">
+                  <span>
+                    Question {i + 1} of {questions.length}
+                  </span>
+                  <span className="font-semibold">
+                    {q.maxMarks} mark{q.maxMarks === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <h2 className="mt-2 text-base font-semibold text-slate-900">{q.prompt}</h2>
+                <AnswerInput
+                  category={heading.category}
+                  question={q}
+                  answer={answers[q.id] ?? {}}
+                  onChange={(a) => change(q.id, a)}
+                />
+              </section>
+            ))}
+          </fieldset>
+        </div>
       </div>
 
       {confirming && (

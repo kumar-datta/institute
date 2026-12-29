@@ -55,6 +55,9 @@ model User {
   payments          Payment[]       @relation("PaymentStudent")
   paymentsRecorded  Payment[]       @relation("PaymentRecorder")
   feeDiscounts      FeeDiscount[]
+  tuitionCharges    TuitionCharge[]
+  onlinePayments    OnlinePayment[]
+  feeReminders      FeeReminder[]
   announcements     Announcement[]
   progressNotes     ProgressNote[]  @relation("NoteStudent")
   notesWritten      ProgressNote[]  @relation("NoteAuthor")
@@ -77,6 +80,11 @@ model TeacherProfile {
   mentees           StudentProfile[]
 }
 
+enum CourseType {
+  FULL_TIME
+  TUITION
+}
+
 model StudentProfile {
   id              String          @id @default(cuid())
   userId          String          @unique
@@ -90,9 +98,19 @@ model StudentProfile {
   rollNumber      String?
   guardianName    String?
   guardianPhone   String?
+  // The student's or guardian's address, for fee reminders.
+  email           String?
   board           Board           @default(STATE)
   mentorId        String?
   mentor          TeacherProfile? @relation(fields: [mentorId], references: [id], onDelete: SetNull)
+
+  courseType      CourseType      @default(FULL_TIME)
+  joinedOn        DateTime?
+  // Tuition only. The first month ("2026-12") that charges are made for. It is
+  // later than the joining month after a break or a change of course.
+  tuitionFrom     String?
+  // Tuition only. Replaces the class's monthly fee for this student.
+  monthlyFeePaise Int?
 
   @@index([gradeId, sectionId])
   @@index([mentorId])
@@ -111,6 +129,7 @@ model Grade {
   assessments   Assessment[]
   bankQuestions BankQuestion[]
   feePlans      FeePlan[]
+  tuitionPlan   TuitionPlan?
   announcements Announcement[]
   inCharges     TeacherProfile[]
 }
@@ -212,6 +231,7 @@ enum SubmitReason {
   STUDENT
   TIME
   TAB_SWITCH
+  EXIT_FULLSCREEN
 }
 
 enum MarkingStatus {
@@ -369,6 +389,8 @@ enum PaymentMethod {
   UPI
   BANK
   CHEQUE
+  ONLINE
+  ONLINE_DEMO
 }
 
 model FeePlan {
@@ -382,6 +404,33 @@ model FeePlan {
   updatedAt    DateTime @updatedAt
 
   @@unique([gradeId, academicYear])
+}
+
+// The monthly fee for tuition students of a class.
+model TuitionPlan {
+  id          String   @id @default(cuid())
+  gradeId     String   @unique
+  grade       Grade    @relation(fields: [gradeId], references: [id])
+  amountPaise Int
+  isDemo      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// What one tuition student owes for one month. Later fee changes leave it alone.
+model TuitionCharge {
+  id          String   @id @default(cuid())
+  studentId   String
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  month       String
+  // The full monthly fee when the charge was made.
+  feePaise    Int
+  // Days charged out of 30.
+  days        Int
+  amountPaise Int
+  createdAt   DateTime @default(now())
+
+  @@unique([studentId, month])
 }
 
 model FeeDiscount {
@@ -405,6 +454,8 @@ model Payment {
   student      User          @relation("PaymentStudent", fields: [studentId], references: [id], onDelete: Restrict)
   academicYear String
   amountPaise  Int
+  // The part of the amount that pays tuition charges. The rest pays the yearly fee.
+  tuitionPaise Int           @default(0)
   method       PaymentMethod
   paidOn       DateTime
   note         String?
@@ -419,6 +470,58 @@ model Payment {
 
   @@index([paidOn])
   @@index([studentId, academicYear])
+}
+
+enum OnlineStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+// One try at paying online. Only a success creates a Payment.
+model OnlinePayment {
+  id          String       @id @default(cuid())
+  studentId   String
+  student     User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  amountPaise Int
+  gateway     String
+  status      OnlineStatus @default(PENDING)
+  requestId   String       @unique
+  paymentId   String?      @unique
+  createdAt   DateTime     @default(now())
+  finishedAt  DateTime?
+
+  @@index([studentId, createdAt])
+}
+
+enum EmailStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+// One reminder for each student and month.
+model FeeReminder {
+  id          String    @id @default(cuid())
+  studentId   String
+  student     User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  month       String
+  amountPaise Int
+  details     String
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+  // Null until the reminder is put in line to be emailed.
+  emailStatus EmailStatus?
+  // True when the email went to the tester instead of the student.
+  emailTest   Boolean   @default(false)
+  emailAt     DateTime?
+  emailNote   String?
+  // The admin opened WhatsApp. Whether they pressed Send there is not known.
+  whatsappAt  DateTime?
+
+  @@unique([studentId, month])
 }
 
 model Counter {

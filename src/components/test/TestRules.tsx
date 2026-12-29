@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { FormError, primaryButton, secondaryButton, sendJson } from "@/components/ui/Modal";
+import { enterFullScreen, leaveFullScreen } from "./full-screen";
 import { Heading, TestHeading } from "./TestHeading";
 
 export function TestRules({
@@ -26,8 +27,14 @@ export function TestRules({
   async function start() {
     setStarting(true);
     setError(null);
+    // Full screen comes first, so entering it never uses up test time.
+    if (!(await enterFullScreen())) {
+      setStarting(false);
+      return setError("Your browser did not open full screen. Press Start to try again.");
+    }
     const result = await sendJson(`/api/student/assessments/${testId}/start`, "POST");
     if (result.error) {
+      await leaveFullScreen();
       setStarting(false);
       return setError(result.error);
     }
@@ -51,13 +58,23 @@ export function TestRules({
           Rules for this test
         </h2>
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
-          <li>The timer starts when you press Start. It cannot be paused.</li>
+          <li>
+            The test opens in full screen, then the timer starts. It cannot be paused.
+          </li>
+          <li>
+            <strong>Do not leave full screen.</strong> If you press Esc or leave it in any other
+            way, your test is submitted at once.
+          </li>
           <li>
             Stay on this page. If you switch tabs, open another app, reload or go back, your test is
             submitted at once.
           </li>
           <li>Copying, pasting, right-clicking and printing are switched off.</li>
           <li>Your answers are saved as you go. When time runs out, the test is submitted.</li>
+          <li>
+            If your device has no full screen, such as an iPhone, the test opens without it. The other
+            rules still apply.
+          </li>
           <li>You can submit only once. We record how the test ended.</li>
         </ul>
       </div>

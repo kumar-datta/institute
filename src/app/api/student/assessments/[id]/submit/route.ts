@@ -11,7 +11,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
   const body = (await readBody(req)) ?? {};
 
   const reason =
-    body.reason === "TAB_SWITCH" || body.reason === "TIME"
+    body.reason === "TAB_SWITCH" || body.reason === "EXIT_FULLSCREEN" || body.reason === "TIME"
       ? (body.reason as SubmitReason)
       : SubmitReason.STUDENT;
   const answers = (Array.isArray(body.answers) ? body.answers : [])

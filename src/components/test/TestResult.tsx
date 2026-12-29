@@ -10,6 +10,7 @@ const REASON_TEXT = {
   STUDENT: "You submitted this test.",
   TIME: "Submitted automatically because time ran out.",
   TAB_SWITCH: "Submitted automatically because you left the test page.",
+  EXIT_FULLSCREEN: "Submitted automatically because you left full screen.",
 } as const;
 
 const formatMarks = (n: number) => String(Math.round(n * 10) / 10);
