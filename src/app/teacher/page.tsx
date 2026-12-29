@@ -14,7 +14,7 @@ import { listAnnouncements } from "@/lib/announcements";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canSeeResults, manageableSubjects } from "@/lib/teacher-scope";
-import { TEACHER_TYPE_HELP, TEACHER_TYPE_LABEL } from "@/lib/teacher-types";
+import { TEACHER_TYPE_LABEL } from "@/lib/teacher-types";
 
 export default async function TeacherDashboardPage() {
   const user = await requireRole([Role.TEACHER]);
@@ -49,7 +49,7 @@ export default async function TeacherDashboardPage() {
       ? [
           {
             title: "Student results",
-            description: profile ? TEACHER_TYPE_HELP[profile.type] : "",
+            description: "Scores and progress for the students you look after.",
             icon: ClipboardCheck,
             href: "/teacher/results",
           },
@@ -137,32 +137,34 @@ export default async function TeacherDashboardPage() {
         </div>
 
         {/* Assigned Classes / Subjects */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h2 className="text-base font-bold text-slate-900">
-            Assigned Classes &amp; Subjects
-          </h2>
-          {assignments.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
-              No classes assigned yet. Contact the Admin.
-            </div>
-          ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {assignments.map((a) => (
-                <div
-                  key={a.id}
-                  className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4"
-                >
-                  <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                    {a.grade.name} · Section {a.section.name}
+        {(assignments.length > 0 || profile?.type === "SUBJECT_TEACHER") && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <h2 className="text-base font-bold text-slate-900">
+              Assigned Classes &amp; Subjects
+            </h2>
+            {assignments.length === 0 ? (
+              <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
+                No classes assigned yet. Contact the Admin.
+              </div>
+            ) : (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {assignments.map((a) => (
+                  <div
+                    key={a.id}
+                    className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4"
+                  >
+                    <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                      {a.grade.name} · Section {a.section.name}
+                    </div>
+                    <div className="mt-1 font-bold text-slate-900">
+                      {a.subject.name}
+                    </div>
                   </div>
-                  <div className="mt-1 font-bold text-slate-900">
-                    {a.subject.name}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {modules.length > 0 && (

@@ -50,11 +50,27 @@ function DataTable({ title, points }: { title: string; points: ChartPoint[] }) {
   );
 }
 
-/** Labels for a few positions only, so they never run into each other. */
-const showLabel = (i: number, n: number) => {
-  const every = Math.ceil(n / 8);
-  return i % every === 0;
-};
+/** Labels at most 8 positions, or 4 on a phone, so they never run into each other. */
+function AxisLabels({ points }: { points: ChartPoint[] }) {
+  const every = Math.ceil(points.length / 8);
+  return (
+    <div className="mt-1.5 flex text-[11px] text-slate-500">
+      {points.map((p, i) => (
+        <span key={i} className="relative h-4 min-w-0 flex-1">
+          {i % every === 0 && (
+            <span
+              className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap ${
+                i % (every * 2) === 0 ? "" : "hidden sm:inline"
+              }`}
+            >
+              {p.label}
+            </span>
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 /** One amount for each day or month. */
 export function ColumnChart({
@@ -120,17 +136,7 @@ export function ColumnChart({
               ))}
             </div>
           </div>
-          <div className="mt-1.5 flex text-[11px] text-slate-500">
-            {points.map((p, i) => (
-              <span key={i} className="relative h-4 min-w-0 flex-1">
-                {showLabel(i, points.length) && (
-                  <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
-                    {p.label}
-                  </span>
-                )}
-              </span>
-            ))}
-          </div>
+          <AxisLabels points={points} />
         </div>
       </div>
       <DataTable title={title} points={points} />
@@ -204,17 +210,7 @@ export function ScoreTrend({ title, points }: { title: string; points: ChartPoin
               ))}
             </div>
           </div>
-          <div className="mt-1.5 flex text-[11px] text-slate-500">
-            {points.map((p, i) => (
-              <span key={i} className="relative h-4 min-w-0 flex-1">
-                {showLabel(i, points.length) && (
-                  <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
-                    {p.label}
-                  </span>
-                )}
-              </span>
-            ))}
-          </div>
+          <AxisLabels points={points} />
         </div>
       </div>
       <DataTable title={title} points={points} />
