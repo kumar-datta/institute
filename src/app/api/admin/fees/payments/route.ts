@@ -3,7 +3,7 @@ import { Role } from "@prisma/client";
 import { fail, readBody, text } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
 import { requireApiRole } from "@/lib/auth";
-import { parseMethod, recordPayment } from "@/lib/fees";
+import { parseOfflineMethod, recordPayment } from "@/lib/fees";
 import { parseRupees } from "@/lib/money";
 
 export async function POST(req: NextRequest) {
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
 
   const studentId = text(body.studentId);
   const amountPaise = parseRupees(body.amount);
-  const method = parseMethod(body.method);
+  const method = parseOfflineMethod(body.method);
   const requestId = text(body.requestId, 100);
   if (!studentId) return fail("Choose a student.");
   if (!amountPaise) return fail("Enter an amount in rupees.");

@@ -1,75 +1,141 @@
+import Link from "next/link";
 import { Role } from "@prisma/client";
+import { MarkRemindersRead, PayOnline } from "@/components/PayOnline";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { METHOD_LABEL, studentFeeStatus } from "@/lib/fees";
+import { METHOD_LABEL, studentFees } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
+import { paymentGateway } from "@/lib/payment-gateway";
 import { academicYear, formatDate } from "@/lib/time";
+import { COURSE_LABEL, explainAmount, monthName } from "@/lib/tuition-math";
+
+const MONTHS_SHOWN = 24;
+const th = "px-4 py-3 font-semibold";
 
 export default async function StudentFeesPage() {
   const user = await requireRole([Role.STUDENT]);
   const year = academicYear();
-  const [status, payments] = await Promise.all([
-    studentFeeStatus(user.id, year),
+  const fees = await studentFees(user.id);
+  const [payments, charges] = await Promise.all([
     prisma.payment.findMany({
-      where: { studentId: user.id, academicYear: year },
+      where: {
+        studentId: user.id,
+        OR: [{ academicYear: year }, { tuitionPaise: { not: 0 } }],
+      },
       include: {
         reverses: { select: { receiptNo: true } },
         reversedBy: { select: { receiptNo: true } },
       },
       orderBy: { paidOn: "desc" },
     }),
+    prisma.tuitionCharge.findMany({
+      where: { studentId: user.id },
+      orderBy: { month: "desc" },
+      take: MONTHS_SHOWN,
+    }),
   ]);
+
+  const tuition = fees?.courseType === "TUITION";
+  const joinedOn = user.studentProfile?.joinedOn;
+  const notSet = !fees || (fees.planPaise === null && fees.monthlyPaise === null);
+  const credit = fees ? fees.tuitionPaidPaise - fees.chargedPaise : 0;
+  const figures: [string, string][] = !fees
+    ? []
+    : tuition
+    ? [
+        ["Monthly fee", fees.monthlyPaise === null ? "Not set" : formatPaise(fees.monthlyPaise)],
+        ["Charged so far", formatPaise(fees.chargedPaise)],
+        ["Paid", formatPaise(fees.tuitionPaidPaise)],
+        ["Left to pay", formatPaise(fees.duePaise)],
+      ]
+    : [
+        ["Yearly fee", fees.planPaise === null ? "Not set" : formatPaise(fees.planPaise)],
+        ["Discount", formatPaise(fees.discountPaise)],
+        ["Paid", formatPaise(fees.yearlyPaidPaise)],
+        ...(fees.tuitionDuePaise > 0
+          ? ([["Unpaid tuition", formatPaise(fees.tuitionDuePaise)]] as [string, string][])
+          : []),
+        ["Left to pay", formatPaise(fees.duePaise)],
+      ];
 
   return (
     <div className="space-y-6">
+      <MarkRemindersRead />
       <PageHeader
         title="My fees"
-        description={`School year ${year}`}
+        description={`${fees ? `${COURSE_LABEL[fees.courseType]}, school` : "School"} year ${year}${
+          joinedOn ? `, joined ${formatDate(joinedOn)}` : ""
+        }`}
         back={{ href: "/student", label: "Back to Dashboard" }}
       />
-      {status.planPaise === null ? (
+      {notSet && (
         <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
           The fee for your class has not been set yet.
         </p>
-      ) : (
+      )}
+      {fees && (!notSet || fees.duePaise > 0) && (
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <dl className="grid gap-4 text-sm sm:grid-cols-4">
-            {(
-              [
-                ["Yearly fee", status.planPaise],
-                ["Discount", status.discountPaise],
-                ["Paid", status.paidPaise],
-                ["Left to pay", status.duePaise],
-              ] as const
-            ).map(([label, value]) => (
+          <dl className="grid grid-cols-2 gap-4 text-sm sm:flex sm:flex-wrap sm:justify-between">
+            {figures.map(([label, value]) => (
               <div key={label}>
                 <dt className="text-slate-500">{label}</dt>
-                <dd className="mt-1 text-xl font-bold text-slate-900">{formatPaise(value)}</dd>
+                <dd className="mt-1 text-xl font-bold text-slate-900">{value}</dd>
               </div>
             ))}
           </dl>
-          <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-5 text-sm text-slate-600">
-            <button
-              type="button"
-              disabled
-              className="cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 font-semibold text-slate-500"
-            >
-              Online payment: coming later
-            </button>
-            Please pay at the school office.
-          </div>
+          {tuition && credit > 0 && (
+            <p className="mt-4 text-sm text-slate-600">
+              {formatPaise(credit)} is already paid towards later months.
+            </p>
+          )}
+          {fees.duePaise > 0 && (
+            <div className="mt-5 space-y-3 border-t border-slate-100 pt-5 text-sm text-slate-600">
+              {paymentGateway() && <PayOnline key={fees.duePaise} duePaise={fees.duePaise} />}
+              <p>You can {paymentGateway() ? "also " : ""}pay at the school office.</p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {charges.length > 0 && (
+        <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <h2 className="px-4 pt-4 text-base font-bold text-slate-900">Monthly tuition</h2>
+          <p className="px-4 pb-3 text-xs text-slate-500">
+            The joining month is charged for the days left, counting 30 days in a month.
+          </p>
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs text-slate-500">
+              <tr>
+                <th className={th}>Month</th>
+                <th className={th}>How it is worked out</th>
+                <th className={`${th} text-right`}>Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 tabular-nums">
+              {charges.map((c) => (
+                <tr key={c.id}>
+                  <td className="whitespace-nowrap px-4 py-3">{monthName(c.month)}</td>
+                  <td className="px-4 py-3">{explainAmount(c.feePaise, c.days)}</td>
+                  <td className="px-4 py-3 text-right font-semibold">
+                    {formatPaise(c.amountPaise)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
       )}
 
       <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <h2 className="px-4 py-4 text-base font-bold text-slate-900">Payments</h2>
         <table className="min-w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr>
-              <th className="px-4 py-3 font-semibold">Date</th>
-              <th className="px-4 py-3 font-semibold">Receipt</th>
-              <th className="px-4 py-3 font-semibold">Paid by</th>
-              <th className="px-4 py-3 text-right font-semibold">Amount</th>
+              <th className={th}>Date</th>
+              <th className={th}>Receipt</th>
+              <th className={th}>Paid by</th>
+              <th className={`${th} text-right`}>Amount</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -84,7 +150,12 @@ export default async function StudentFeesPage() {
               <tr key={p.id}>
                 <td className="px-4 py-3">{formatDate(p.paidOn)}</td>
                 <td className="px-4 py-3">
-                  {p.receiptNo}
+                  <Link
+                    href={`/student/fees/receipt/${p.id}`}
+                    className="font-semibold text-indigo-600 hover:text-indigo-700"
+                  >
+                    {p.receiptNo}
+                  </Link>
                   {p.reverses && (
                     <div className="text-xs text-slate-500">Reverses {p.reverses.receiptNo}</div>
                   )}

@@ -10,6 +10,11 @@ import { generateStudentId, normalizeLoginId } from "@/lib/id-generator";
 import { logAudit } from "@/lib/audit";
 import { parseBoard } from "@/lib/boards";
 import { isActiveMentor } from "@/lib/mentors";
+import { parseEmail } from "@/lib/contact";
+import { readCourseDetails } from "@/lib/course-form";
+import { dayKey, monthKey, parseDay } from "@/lib/time";
+import { ensureCharges } from "@/lib/tuition";
+import { firstChargeMonth } from "@/lib/tuition-math";
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiRole([Role.ADMIN]);
@@ -79,8 +84,12 @@ export async function GET(req: NextRequest) {
       rollNumber: s.studentProfile?.rollNumber ?? "",
       guardianName: s.studentProfile?.guardianName ?? "",
       guardianPhone: s.studentProfile?.guardianPhone ?? "",
+      email: s.studentProfile?.email ?? "",
       board: s.studentProfile?.board ?? "STATE",
       mentorId: s.studentProfile?.mentorId ?? "",
+      courseType: s.studentProfile?.courseType ?? "FULL_TIME",
+      joinedOn: s.studentProfile?.joinedOn ? dayKey(s.studentProfile.joinedOn) : "",
+      monthlyFeePaise: s.studentProfile?.monthlyFeePaise ?? null,
     })),
   });
 }
@@ -100,8 +109,12 @@ export async function POST(req: NextRequest) {
     rollNumber?: string;
     guardianName?: string;
     guardianPhone?: string;
+    email?: string;
     board?: string;
     mentorId?: string;
+    courseType?: string;
+    joinedOn?: string;
+    monthlyFee?: string;
   };
   try {
     body = await req.json();
@@ -122,10 +135,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Choose CBSE or State Board." }, { status: 400 });
   }
 
+  const email = parseEmail(body.email);
+  if (body.email?.trim() && !email) {
+    return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
+  }
+
   const mentorId = body.mentorId || null;
   if (mentorId && !(await isActiveMentor(mentorId))) {
     return NextResponse.json({ error: "Choose a mentor from the list." }, { status: 400 });
   }
+
+  const course = await readCourseDetails(
+    { courseType: "FULL_TIME", ...body, joinedOn: body.joinedOn || dayKey(new Date()) },
+    body.gradeId
+  );
+  if (course.error !== null) return NextResponse.json({ error: course.error }, { status: 400 });
+  const { courseType, joined, monthlyFeePaise } = course.details;
 
   const studentId = body.studentId?.trim()
     ? normalizeLoginId(body.studentId)
@@ -179,18 +204,26 @@ export async function POST(req: NextRequest) {
           rollNumber: body.rollNumber?.trim() || null,
           guardianName: body.guardianName?.trim() || null,
           guardianPhone: body.guardianPhone?.trim() || null,
+          email,
           board,
           mentorId,
+          courseType,
+          joinedOn: parseDay(joined!),
+          monthlyFeePaise,
+          tuitionFrom:
+            courseType === "TUITION" ? firstChargeMonth(joined!, monthKey(new Date())) : null,
         },
       },
     },
   });
 
+  await ensureCharges({ studentId: created.id });
+
   await logAudit({
     action: "CREATE_STUDENT",
     actorId: auth.user.id,
     targetId: created.id,
-    metadata: { studentId, admissionNumber, name },
+    metadata: { studentId, admissionNumber, name, courseType, joined, monthlyFeePaise },
   });
 
   return NextResponse.json({

@@ -2,6 +2,8 @@ import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { listMentors } from "@/lib/mentors";
+import { classFees } from "@/lib/class-fees";
+import { dayKey } from "@/lib/time";
 import {
   AdminStudentsClient,
   StudentRow,
@@ -15,7 +17,7 @@ export default async function AdminStudentsPage({
   await requireRole([Role.ADMIN]);
   const params = await searchParams;
 
-  const [students, grades, sections, mentors] = await Promise.all([
+  const [students, fees, sections, mentors] = await Promise.all([
     prisma.user.findMany({
       where: { role: Role.STUDENT },
       include: {
@@ -28,7 +30,7 @@ export default async function AdminStudentsPage({
       },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.grade.findMany({ where: { isOffered: true }, orderBy: { level: "asc" } }),
+    classFees(),
     prisma.section.findMany({ orderBy: { name: "asc" } }),
     listMentors(),
   ]);
@@ -47,14 +49,19 @@ export default async function AdminStudentsPage({
     rollNumber: s.studentProfile?.rollNumber ?? "",
     guardianName: s.studentProfile?.guardianName ?? "",
     guardianPhone: s.studentProfile?.guardianPhone ?? "",
+    email: s.studentProfile?.email ?? "",
     board: s.studentProfile?.board ?? "STATE",
     mentorId: s.studentProfile?.mentorId ?? "",
+    courseType: s.studentProfile?.courseType ?? "FULL_TIME",
+    joinedOn: s.studentProfile?.joinedOn ? dayKey(s.studentProfile.joinedOn) : "",
+    monthlyFeePaise: s.studentProfile?.monthlyFeePaise ?? null,
   }));
 
   return (
     <AdminStudentsClient
       initialStudents={initialStudents}
-      grades={grades.map((g) => ({ id: g.id, name: g.name }))}
+      grades={fees}
+      today={dayKey(new Date())}
       sections={sections.map((s) => ({ id: s.id, name: s.name }))}
       mentors={mentors}
       openAddInitially={params.action === "add"}

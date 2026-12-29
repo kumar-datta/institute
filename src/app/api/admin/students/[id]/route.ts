@@ -6,6 +6,10 @@ import { normalizeLoginId } from "@/lib/id-generator";
 import { logAudit } from "@/lib/audit";
 import { parseBoard } from "@/lib/boards";
 import { isActiveMentor } from "@/lib/mentors";
+import { parseEmail } from "@/lib/contact";
+import { readCourseDetails } from "@/lib/course-form";
+import { dayKey, monthKey, parseDay } from "@/lib/time";
+import { addMissingCharges, ensureCharges, planCourseChange, takeTurn } from "@/lib/tuition";
 
 export async function PATCH(
   req: NextRequest,
@@ -34,8 +38,14 @@ export async function PATCH(
     rollNumber?: string;
     guardianName?: string;
     guardianPhone?: string;
+    email?: string;
     board?: string;
     mentorId?: string;
+    courseType?: string;
+    joinedOn?: string;
+    monthlyFee?: string;
+    /** The effects on fees that the admin was shown and accepted. */
+    confirmed?: string[];
     status?: UserStatus;
   };
   try {
@@ -45,9 +55,19 @@ export async function PATCH(
   }
 
   if (body.status && body.status !== existing.status) {
+    // The months up to now are charged before leaving. After a break, tuition
+    // starts again from the month the student returns.
+    await ensureCharges({ studentId: id });
+    const { tuitionFrom } = existing.studentProfile;
+    const month = monthKey(new Date());
     await prisma.user.update({
       where: { id },
-      data: { status: body.status },
+      data: {
+        status: body.status,
+        ...(body.status === UserStatus.ACTIVE && tuitionFrom && tuitionFrom < month
+          ? { studentProfile: { update: { tuitionFrom: month } } }
+          : {}),
+      },
     });
 
     if (body.status === UserStatus.INACTIVE) {
@@ -83,6 +103,11 @@ export async function PATCH(
     return NextResponse.json({ error: "Choose CBSE or State Board." }, { status: 400 });
   }
 
+  const email = parseEmail(body.email);
+  if (body.email?.trim() && !email) {
+    return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
+  }
+
   const mentorId =
     body.mentorId === undefined ? existing.studentProfile.mentorId : body.mentorId || null;
   if (
@@ -92,6 +117,20 @@ export async function PATCH(
   ) {
     return NextResponse.json({ error: "Choose a mentor from the list." }, { status: 400 });
   }
+
+  const saved = existing.studentProfile;
+  const gradeId = body.gradeId;
+  const course = await readCourseDetails(
+    {
+      courseType: body.courseType ?? saved.courseType,
+      joinedOn: body.joinedOn ?? (saved.joinedOn ? dayKey(saved.joinedOn) : ""),
+      monthlyFee:
+        body.monthlyFee ?? (saved.monthlyFeePaise ? String(saved.monthlyFeePaise / 100) : ""),
+    },
+    gradeId
+  );
+  if (course.error !== null) return NextResponse.json({ error: course.error }, { status: 400 });
+  const { courseType, joined, monthlyFeePaise } = course.details;
 
   const admissionNumber = body.admissionNumber?.trim()
     ? normalizeLoginId(body.admissionNumber)
@@ -113,7 +152,16 @@ export async function PATCH(
     }
   }
 
-  await prisma.$transaction(async (tx) => {
+  const toConfirm = await prisma.$transaction(async (tx) => {
+    await takeTurn(tx);
+    // Months up to now are charged on the old terms first.
+    await addMissingCharges(tx, { studentId: id });
+    const change = await planCourseChange(tx, id, course.details);
+    if (change.lines.length > 0 && body.confirmed?.join("\n") !== change.lines.join("\n")) {
+      return change.lines;
+    }
+    await change.apply();
+
     await tx.user.update({
       where: { id },
       data: { name },
@@ -123,22 +171,43 @@ export async function PATCH(
       where: { id: existing.studentProfile!.id },
       data: {
         admissionNumber,
-        gradeId: body.gradeId,
+        gradeId,
         sectionId: body.sectionId,
         rollNumber: body.rollNumber?.trim() || null,
         guardianName: body.guardianName?.trim() || null,
         guardianPhone: body.guardianPhone?.trim() || null,
+        ...(body.email === undefined ? {} : { email }),
         board,
         mentorId,
+        courseType,
+        joinedOn: joined ? parseDay(joined) : null,
+        monthlyFeePaise,
+        tuitionFrom: change.tuitionFrom,
       },
     });
+    await addMissingCharges(tx, { studentId: id });
+    return null;
   });
+  if (toConfirm) {
+    return NextResponse.json(
+      { error: "This changes the student's fees. Check and confirm.", confirm: toConfirm },
+      { status: 409 }
+    );
+  }
 
   await logAudit({
     action: "EDIT_STUDENT",
     actorId: auth.user.id,
     targetId: id,
-    metadata: { studentId: existing.studentProfile.studentId, name },
+    metadata: {
+      studentId: saved.studentId,
+      name,
+      ...(saved.courseType !== courseType ? { course: [saved.courseType, courseType] } : {}),
+      ...(body.confirmed?.length ? { confirmed: body.confirmed } : {}),
+      ...(saved.monthlyFeePaise !== monthlyFeePaise
+        ? { monthlyFeePaise: [saved.monthlyFeePaise, monthlyFeePaise] }
+        : {}),
+    },
   });
 
   return NextResponse.json({ ok: true });

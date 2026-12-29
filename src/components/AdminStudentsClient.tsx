@@ -11,6 +11,9 @@ import {
   X,
 } from "lucide-react";
 import { BOARD_LABEL, BOARDS } from "@/lib/boards";
+import type { ClassFee } from "@/lib/class-fees";
+import type { Course } from "@/lib/tuition-math";
+import { CourseFields, CourseForm } from "./CourseFields";
 import { TempPasswordModal } from "./TempPasswordModal";
 
 interface OptionItem {
@@ -32,13 +35,18 @@ export interface StudentRow {
   rollNumber: string;
   guardianName: string;
   guardianPhone: string;
+  email: string;
   board: "CBSE" | "STATE";
   mentorId: string;
+  courseType: Course;
+  joinedOn: string;
+  monthlyFeePaise: number | null;
 }
 
 interface AdminStudentsClientProps {
   initialStudents: StudentRow[];
-  grades: OptionItem[];
+  grades: ClassFee[];
+  today: string;
   sections: OptionItem[];
   mentors: OptionItem[];
   openAddInitially?: boolean;
@@ -47,6 +55,7 @@ interface AdminStudentsClientProps {
 export function AdminStudentsClient({
   initialStudents,
   grades,
+  today,
   sections,
   mentors,
   openAddInitially = false,
@@ -55,6 +64,7 @@ export function AdminStudentsClient({
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState("");
   const [sectionFilter, setSectionFilter] = useState("");
+  const [courseFilter, setCourseFilter] = useState<"" | Course>("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
 
   // Modal state
@@ -68,8 +78,16 @@ export function AdminStudentsClient({
   const [rollNumber, setRollNumber] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [guardianPhone, setGuardianPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [board, setBoard] = useState<"CBSE" | "STATE">("STATE");
   const [mentorId, setMentorId] = useState("");
+  const [course, setCourse] = useState<CourseForm>({
+    courseType: "FULL_TIME",
+    joinedOn: today,
+    monthlyFee: "",
+  });
+  // What saving would do to the student's fees, waiting for the admin's yes.
+  const [toConfirm, setToConfirm] = useState<string[] | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -99,8 +117,11 @@ export function AdminStudentsClient({
     setRollNumber("");
     setGuardianName("");
     setGuardianPhone("");
+    setEmail("");
     setBoard("STATE");
     setMentorId("");
+    setCourse({ courseType: "FULL_TIME", joinedOn: today, monthlyFee: "" });
+    setToConfirm(null);
     setFormError(null);
     setFormOpen(true);
   }
@@ -115,8 +136,15 @@ export function AdminStudentsClient({
     setRollNumber(student.rollNumber);
     setGuardianName(student.guardianName);
     setGuardianPhone(student.guardianPhone);
+    setEmail(student.email);
     setBoard(student.board);
     setMentorId(student.mentorId);
+    setCourse({
+      courseType: student.courseType,
+      joinedOn: student.joinedOn,
+      monthlyFee: student.monthlyFeePaise ? String(student.monthlyFeePaise / 100) : "",
+    });
+    setToConfirm(null);
     setFormError(null);
     setFormOpen(true);
   }
@@ -139,12 +167,17 @@ export function AdminStudentsClient({
             rollNumber,
             guardianName,
             guardianPhone,
+            email,
             board,
             mentorId,
+            ...course,
+            confirmed: toConfirm ?? undefined,
           }),
         });
         const data = await res.json();
         if (!res.ok) {
+          setToConfirm(data.confirm ?? null);
+          if (data.confirm) return;
           setFormError(data.error || "Failed to update student.");
           return;
         }
@@ -163,8 +196,10 @@ export function AdminStudentsClient({
             rollNumber,
             guardianName,
             guardianPhone,
+            email,
             board,
             mentorId,
+            ...course,
           }),
         });
         const data = await res.json();
@@ -219,6 +254,7 @@ export function AdminStudentsClient({
   const filteredStudents = students.filter((s) => {
     if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
     if (gradeFilter && s.gradeId !== gradeFilter) return false;
+    if (courseFilter && s.courseType !== courseFilter) return false;
     if (sectionFilter && s.sectionId !== sectionFilter) return false;
     if (!search.trim()) return true;
     const q = search.trim().toLowerCase();
@@ -254,7 +290,7 @@ export function AdminStudentsClient({
       </div>
 
       {/* Filters */}
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
         <div className="relative sm:col-span-2">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -290,6 +326,16 @@ export function AdminStudentsClient({
           ))}
         </select>
         <select
+          aria-label="Course"
+          value={courseFilter}
+          onChange={(e) => setCourseFilter(e.target.value as "" | Course)}
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          <option value="">All Courses</option>
+          <option value="FULL_TIME">Full-time</option>
+          <option value="TUITION">Tuition</option>
+        </select>
+        <select
           value={statusFilter}
           onChange={(e) =>
             setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")
@@ -312,6 +358,7 @@ export function AdminStudentsClient({
               <th className="px-4 py-3">Admission No.</th>
               <th className="px-4 py-3">Class</th>
               <th className="px-4 py-3">Section</th>
+              <th className="px-4 py-3">Course</th>
               <th className="px-4 py-3">Board</th>
               <th className="px-4 py-3">Roll No.</th>
               <th className="px-4 py-3">Guardian Contact</th>
@@ -323,7 +370,7 @@ export function AdminStudentsClient({
             {filteredStudents.length === 0 ? (
               <tr>
                 <td
-                  colSpan={10}
+                  colSpan={11}
                   className="px-4 py-8 text-center text-sm text-slate-500"
                 >
                   No students found matching your criteria.
@@ -343,6 +390,9 @@ export function AdminStudentsClient({
                   </td>
                   <td className="px-4 py-3 text-slate-700">{s.gradeName}</td>
                   <td className="px-4 py-3 text-slate-700">{s.sectionName}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                    {s.courseType === "TUITION" ? "Tuition" : "Full-time"}
+                  </td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                     {BOARD_LABEL[s.board]}
                   </td>
@@ -591,7 +641,48 @@ export function AdminStudentsClient({
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="student-email"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Student or Guardian Email
+                  </label>
+                  <input
+                    id="student-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Optional, for fee reminders"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
               </div>
+
+              <CourseFields
+                value={course}
+                onChange={(next) => {
+                  setCourse(next);
+                  setToConfirm(null);
+                }}
+                fees={grades.find((g) => g.id === gradeId)}
+                today={today}
+                isNew={!editingStudent}
+              />
+
+              {toConfirm && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+                >
+                  <p className="font-semibold">Saving changes this student&apos;s fees:</p>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-5">
+                    {toConfirm.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -608,6 +699,8 @@ export function AdminStudentsClient({
                 >
                   {saving
                     ? "Saving..."
+                    : toConfirm
+                    ? "Confirm and save"
                     : editingStudent
                     ? "Save Changes"
                     : "Create Student"}
@@ -628,7 +721,8 @@ export function AdminStudentsClient({
             <p className="mt-2 text-sm text-slate-600">
               Deactivating <strong>{confirmTarget.name}</strong> (
               {confirmTarget.studentId}) will immediately end any active
-              sessions and prevent them from logging in. Their record and audit
+              sessions and prevent them from logging in. No tuition is charged for
+              later months. Their record and audit
               history will remain preserved.
             </p>
             <div className="mt-5 flex justify-end gap-2">

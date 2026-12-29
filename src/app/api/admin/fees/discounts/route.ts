@@ -4,7 +4,7 @@ import { fail, readBody, text } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
 import { requireApiRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { studentFeeStatus } from "@/lib/fees";
+import { studentFees } from "@/lib/fees";
 import { parseRupees } from "@/lib/money";
 import { academicYear } from "@/lib/time";
 
@@ -20,9 +20,13 @@ export async function PUT(req: NextRequest) {
   });
   if (!student) return fail("Student not found.", 404);
 
-  const status = await studentFeeStatus(student.id);
-  if (status.planPaise === null) return fail("Set the fee for this class first.");
-  if (amountPaise > status.planPaise) return fail("The discount cannot be more than the fee.");
+  const fees = await studentFees(student.id);
+  if (!fees) return fail("Student not found.", 404);
+  if (fees.courseType === "TUITION") {
+    return fail("Discounts are for the yearly fee. Change this student's monthly fee instead.");
+  }
+  if (fees.planPaise === null) return fail("Set the fee for this class first.");
+  if (amountPaise > fees.planPaise) return fail("The discount cannot be more than the fee.");
 
   const key = { studentId: student.id, academicYear: academicYear() };
   const reason = text(body?.reason) || null;
@@ -35,7 +39,7 @@ export async function PUT(req: NextRequest) {
     action: "SET_FEE_DISCOUNT",
     actorId: auth.user.id,
     targetId: student.id,
-    metadata: { from: status.discountPaise, to: amountPaise, reason },
+    metadata: { from: fees.discountPaise, to: amountPaise, reason },
   });
   return NextResponse.json({ ok: true });
 }

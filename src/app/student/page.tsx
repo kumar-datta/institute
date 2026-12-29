@@ -11,6 +11,9 @@ import {
   User,
 } from "lucide-react";
 import { requireRole } from "@/lib/auth";
+import { formatPaise } from "@/lib/money";
+import { paymentGateway } from "@/lib/payment-gateway";
+import { reminderFor } from "@/lib/reminders";
 import { BOARD_LABEL, BOARDS } from "@/lib/boards";
 
 const STUDENT_MODULES = [
@@ -47,6 +50,7 @@ const STUDENT_MODULES = [
 export default async function StudentDashboardPage() {
   const user = await requireRole([Role.STUDENT]);
   const sp = user.studentProfile;
+  const reminder = await reminderFor(user.id);
 
   return (
     <div className="space-y-8">
@@ -59,6 +63,33 @@ export default async function StudentDashboardPage() {
           Your personal learning dashboard and class overview.
         </p>
       </div>
+
+      {reminder && (
+        <section
+          aria-label="Fee reminder"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50 p-5"
+        >
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-amber-950">
+              Fee reminder
+              {reminder.unread && (
+                <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
+                  New
+                </span>
+              )}
+            </h2>
+            <p className="mt-1 text-sm text-amber-900">
+              <strong>{formatPaise(reminder.amountPaise)}</strong> is due. {reminder.details}.
+            </p>
+          </div>
+          <Link
+            href="/student/fees"
+            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            {paymentGateway() ? "Pay online" : "See my fees"}
+          </Link>
+        </section>
+      )}
 
       {/* Student Profile Summary */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">

@@ -1,0 +1,63 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { FormError, inputClass, labelClass, primaryButton, sendJson } from "./ui/Modal";
+
+export function PayOnline({ duePaise }: { duePaise: number }) {
+  const router = useRouter();
+  const [amount, setAmount] = useState(String(duePaise / 100));
+  // The same ID goes with a repeat press, so only one payment starts.
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function pay(e: React.FormEvent) {
+    e.preventDefault();
+    const id = requestId ?? crypto.randomUUID();
+    setRequestId(id);
+    setBusy(true);
+    setError(null);
+    const result = await sendJson<{ url: string }>("/api/student/payments", "POST", {
+      amount,
+      requestId: id,
+    });
+    if (result.error === null) return router.push(result.data.url);
+    setBusy(false);
+    setError(result.error);
+  }
+
+  return (
+    <form onSubmit={pay} className="flex flex-wrap items-end gap-3">
+      <label className={labelClass}>
+        Amount to pay (₹)
+        <input
+          value={amount}
+          onChange={(e) => {
+            setAmount(e.target.value);
+            setRequestId(null);
+          }}
+          required
+          inputMode="decimal"
+          className={`${inputClass} w-40`}
+        />
+      </label>
+      <button type="submit" disabled={busy} className={primaryButton}>
+        {busy ? "Opening..." : "Pay online"}
+      </button>
+      {error && (
+        <div className="w-full">
+          <FormError message={error} />
+        </div>
+      )}
+    </form>
+  );
+}
+
+/** Marks fee reminders as read once the student has opened the fees page. */
+export function MarkRemindersRead() {
+  useEffect(() => {
+    sendJson("/api/student/reminders", "POST");
+  }, []);
+  return null;
+}

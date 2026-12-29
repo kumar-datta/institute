@@ -8,10 +8,16 @@ import {
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { closeExpiredTests } from "@/lib/assessments";
+import { ClassFees } from "@/components/ClassFees";
+import { classFees } from "@/lib/class-fees";
 import { ColumnChart } from "@/components/ui/Charts";
 import {
   averageScores,
   collections,
+  CourseFilter,
+  PaidFilter,
+  parseCourseFilter,
+  parsePaidFilter,
   parseRange,
   pendingDues,
   Range,
@@ -26,6 +32,18 @@ const RANGES: [Range, string][] = [
   ["overall", "Overall"],
 ];
 
+const COURSES: [CourseFilter, string][] = [
+  ["all", "All courses"],
+  ["full", "Full-time"],
+  ["tuition", "Tuition"],
+];
+
+const WAYS_PAID: [PaidFilter, string][] = [
+  ["all", "Together"],
+  ["offline", "Offline"],
+  ["online", "Online"],
+];
+
 const CHART_TITLE: Record<Range, string> = {
   today: "Collected each day, last 14 days",
   month: "Collected each day this month",
@@ -35,10 +53,15 @@ const CHART_TITLE: Record<Range, string> = {
 export default async function AdminDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string }>;
+  searchParams: Promise<{ range?: string; course?: string; paid?: string }>;
 }) {
   const user = await requireRole([Role.ADMIN]);
-  const range = parseRange((await searchParams).range);
+  const params = await searchParams;
+  const range = parseRange(params.range);
+  const course = parseCourseFilter(params.course);
+  const paid = parsePaidFilter(params.paid);
+  const link = (change: { range?: Range; course?: CourseFilter; paid?: PaidFilter }) =>
+    `/admin?${new URLSearchParams({ range, course, paid, ...change })}`;
   await closeExpiredTests();
 
   const [
@@ -51,6 +74,7 @@ export default async function AdminDashboardPage({
     dues,
     scores,
     needHelp,
+    fees,
   ] = await Promise.all([
     prisma.user.count({
       where: { role: Role.STUDENT, status: UserStatus.ACTIVE },
@@ -80,10 +104,11 @@ export default async function AdminDashboardPage({
       },
     }),
     prisma.user.count({ where: { loginId: { startsWith: "DEMO-" } } }),
-    collections(range),
-    pendingDues(),
+    collections(range, course, paid),
+    pendingDues(course),
     averageScores(),
     studentsNeedingHelp(),
+    classFees(),
   ]);
 
   return (
@@ -109,30 +134,43 @@ export default async function AdminDashboardPage({
 
       {/* Money collected */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-medium text-slate-500">Fees collected</h2>
-            <div className="mt-1 text-3xl font-extrabold text-slate-900">
-              {formatPaise(money.totalPaise)}
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-bold text-slate-900">Fees collected</h2>
+          <div className="flex flex-wrap gap-3">
+            <Toggle
+              label="Course"
+              options={COURSES.map(([key, text]) => [link({ course: key }), text, key === course])}
+            />
+            <Toggle
+              label="Period"
+              options={RANGES.map(([key, text]) => [link({ range: key }), text, key === range])}
+            />
           </div>
-          <nav aria-label="Period" className="flex gap-1 rounded-xl bg-slate-100 p-1">
-            {RANGES.map(([key, label]) => (
-              <Link
-                key={key}
-                href={`/admin?range=${key}`}
-                scroll={false}
-                aria-current={range === key ? "page" : undefined}
-                className={`rounded-lg px-4 py-1.5 text-sm font-semibold ${
-                  range === key ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
-                }`}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
         </div>
-        <h3 className="mb-5 mt-6 text-xs font-semibold text-slate-500">{CHART_TITLE[range]}</h3>
+        <nav aria-label="How it was paid" className="mt-4 grid gap-3 sm:grid-cols-3">
+          {WAYS_PAID.map(([key, label]) => (
+            <Link
+              key={key}
+              href={link({ paid: key })}
+              scroll={false}
+              aria-current={paid === key ? "true" : undefined}
+              className={`rounded-xl border p-4 ${
+                paid === key
+                  ? "border-indigo-500 bg-indigo-50"
+                  : "border-slate-200 hover:border-indigo-300"
+              }`}
+            >
+              <span className="block text-xs font-semibold text-slate-500">{label}</span>
+              <span className="mt-1 block text-2xl font-extrabold text-slate-900">
+                {formatPaise(money.totals[key])}
+              </span>
+            </Link>
+          ))}
+        </nav>
+        <h3 className="mb-5 mt-6 text-xs font-semibold text-slate-500">{CHART_TITLE[range]}
+          {course !== "all" && `, ${course === "full" ? "full-time" : "tuition"}`}
+          {paid !== "all" && `, ${paid}`}
+        </h3>
         <ColumnChart
           title={CHART_TITLE[range]}
           formatTick="rupees"
@@ -149,7 +187,10 @@ export default async function AdminDashboardPage({
       <div className="grid gap-4 sm:grid-cols-3">
         {[
           {
-            label: `Fees due, ${academicYear()}`,
+            label:
+              course === "all"
+                ? "Fees due"
+                : `Fees due, ${course === "full" ? "full-time" : "tuition"}`,
             value: formatPaise(dues.totalPaise),
             note: `${dues.students} student${dues.students === 1 ? "" : "s"}`,
             href: "/admin/fees",
@@ -168,6 +209,8 @@ export default async function AdminDashboardPage({
           </Link>
         ))}
       </div>
+
+      <ClassFees fees={fees} year={academicYear()} />
 
       {/* Student performance */}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -337,5 +380,25 @@ export default async function AdminDashboardPage({
         </div>
       </div>
     </div>
+  );
+}
+
+function Toggle({ label, options }: { label: string; options: [string, string, boolean][] }) {
+  return (
+    <nav aria-label={label} className="flex gap-1 rounded-xl bg-slate-100 p-1">
+      {options.map(([href, text, selected]) => (
+        <Link
+          key={text}
+          href={href}
+          scroll={false}
+          aria-current={selected ? "true" : undefined}
+          className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
+            selected ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
+          }`}
+        >
+          {text}
+        </Link>
+      ))}
+    </nav>
   );
 }

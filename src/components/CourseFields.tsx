@@ -1,0 +1,136 @@
+import type { ClassFee } from "@/lib/class-fees";
+import { formatPaise, parseRupees } from "@/lib/money";
+import {
+  addMonths,
+  amountForDays,
+  Course,
+  COURSE_LABEL,
+  daysCharged,
+  explainAmount,
+  firstChargeMonth,
+  monthName,
+  monthRange,
+} from "@/lib/tuition-math";
+
+export interface CourseForm {
+  courseType: Course;
+  joinedOn: string;
+  monthlyFee: string;
+}
+
+const input = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal";
+const label = "block text-xs font-semibold text-slate-700";
+
+/** Course, joining date and what the student will be charged. */
+export function CourseFields({
+  value,
+  onChange,
+  fees,
+  today,
+  isNew,
+}: {
+  value: CourseForm;
+  onChange: (value: CourseForm) => void;
+  fees: ClassFee | undefined;
+  today: string;
+  isNew: boolean;
+}) {
+  const tuition = value.courseType === "TUITION";
+  return (
+    <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+      <label className={label}>
+        Course *
+        <select
+          value={value.courseType}
+          onChange={(e) => onChange({ ...value, courseType: e.target.value as Course })}
+          className={input}
+        >
+          {(Object.keys(COURSE_LABEL) as Course[]).map((key) => (
+            <option key={key} value={key}>
+              {COURSE_LABEL[key]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={label}>
+        Joining date {isNew || tuition ? "*" : ""}
+        <input
+          type="date"
+          required={isNew || tuition}
+          value={value.joinedOn}
+          onChange={(e) => onChange({ ...value, joinedOn: e.target.value })}
+          className={input}
+        />
+      </label>
+      {tuition && (
+        <label className={`${label} sm:col-span-2`}>
+          Different monthly fee for this student (₹, optional)
+          <input
+            inputMode="decimal"
+            value={value.monthlyFee}
+            onChange={(e) => onChange({ ...value, monthlyFee: e.target.value })}
+            placeholder={
+              fees?.monthlyPaise == null
+                ? "The class has no monthly fee yet"
+                : `Blank uses the class fee, ${formatPaise(fees.monthlyPaise)}`
+            }
+            className={input}
+          />
+        </label>
+      )}
+      <div aria-live="polite" className="text-xs text-slate-600 sm:col-span-2">
+        {tuition ? (
+          <TuitionPreview value={value} fees={fees} today={today} isNew={isNew} />
+        ) : fees?.yearlyPaise == null ? (
+          "The yearly fee for this class is not set yet."
+        ) : (
+          `Yearly fee ${formatPaise(fees.yearlyPaise)}, the same whatever the joining date.`
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TuitionPreview({
+  value,
+  fees,
+  today,
+  isNew,
+}: {
+  value: CourseForm;
+  fees: ClassFee | undefined;
+  today: string;
+  isNew: boolean;
+}) {
+  const feePaise = value.monthlyFee.trim()
+    ? parseRupees(value.monthlyFee)
+    : fees?.monthlyPaise ?? null;
+  if (!feePaise) return "Set the class's monthly fee on the dashboard, or enter one here.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value.joinedOn)) return "Choose the joining date.";
+
+  const joinedMonth = value.joinedOn.slice(0, 7);
+  const currentMonth = today.slice(0, 7);
+  const days = daysCharged(Number(value.joinedOn.slice(8)));
+  const from = firstChargeMonth(value.joinedOn, currentMonth);
+  const months = monthRange(from, currentMonth);
+  const total = months.reduce(
+    (sum, month) => sum + (month === joinedMonth ? amountForDays(feePaise, days) : feePaise),
+    0
+  );
+  return (
+    <>
+      {from === joinedMonth && (
+        <p>
+          First month, {monthName(joinedMonth)}: <strong>{explainAmount(feePaise, days)}</strong>.
+          Then {formatPaise(feePaise)} every month from {monthName(addMonths(joinedMonth, 1))}.
+        </p>
+      )}
+      {isNew && months.length > 1 && (
+        <p className="mt-1">
+          {months.length} months from {monthName(from)} are charged now:{" "}
+          <strong>{formatPaise(total)}</strong>. Earlier school years are not charged.
+        </p>
+      )}
+    </>
+  );
+}

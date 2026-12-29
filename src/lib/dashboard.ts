@@ -1,5 +1,6 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { allStudentFees } from "./fees";
+import { allStudentFees, ONLINE_METHODS } from "./fees";
 import { sortSubjects } from "./boards";
 import { addDays, dayKey, formatDate, monthKey, startOfDay, startOfMonth } from "./time";
 
@@ -7,6 +8,29 @@ export type Range = "today" | "month" | "overall";
 
 export function parseRange(raw: unknown): Range {
   return raw === "today" || raw === "overall" ? raw : "month";
+}
+
+export type CourseFilter = "all" | "full" | "tuition";
+export type PaidFilter = "all" | "offline" | "online";
+
+export function parseCourseFilter(raw: unknown): CourseFilter {
+  return raw === "full" || raw === "tuition" ? raw : "all";
+}
+
+export function parsePaidFilter(raw: unknown): PaidFilter {
+  return raw === "offline" || raw === "online" ? raw : "all";
+}
+
+/** Payments with a part for the chosen course that came in the chosen way. */
+export function paymentWhere(course: CourseFilter, paid: PaidFilter): Prisma.PaymentWhereInput {
+  return {
+    ...(paid === "online" ? { method: { in: ONLINE_METHODS } } : {}),
+    ...(paid === "offline" ? { method: { notIn: ONLINE_METHODS } } : {}),
+    ...(course === "tuition" ? { tuitionPaise: { not: 0 } } : {}),
+    ...(course === "full"
+      ? { NOT: { amountPaise: { equals: prisma.payment.fields.tuitionPaise } } }
+      : {}),
+  };
 }
 
 const DAYS_SHOWN_FOR_TODAY = 14;
@@ -21,13 +45,32 @@ export interface CollectionPoint {
 }
 
 /** Money received less reversals, for the chosen period, with chart points. */
-export async function collections(range: Range, now = new Date()) {
+export async function collections(
+  range: Range,
+  course: CourseFilter = "all",
+  paid: PaidFilter = "all",
+  now = new Date()
+) {
+  const share = (p: { amountPaise: number; tuitionPaise: number }) =>
+    course === "tuition"
+      ? p.tuitionPaise
+      : p.amountPaise - (course === "full" ? p.tuitionPaise : 0);
   const from =
     range === "today" ? startOfDay(now) : range === "month" ? startOfMonth(now) : undefined;
-  const total = await prisma.payment.aggregate({
+  const byMethod = await prisma.payment.groupBy({
+    by: ["method"],
     where: { paidOn: { gte: from } },
-    _sum: { amountPaise: true },
+    _sum: { amountPaise: true, tuitionPaise: true },
   });
+  const totals = { all: 0, offline: 0, online: 0 };
+  for (const { method, _sum } of byMethod) {
+    const paise = share({
+      amountPaise: _sum.amountPaise ?? 0,
+      tuitionPaise: _sum.tuitionPaise ?? 0,
+    });
+    totals.all += paise;
+    totals[ONLINE_METHODS.includes(method) ? "online" : "offline"] += paise;
+  }
 
   const points = new Map<string, CollectionPoint>();
   let chartFrom: Date;
@@ -58,21 +101,23 @@ export async function collections(range: Range, now = new Date()) {
   }
 
   const payments = await prisma.payment.findMany({
-    where: { paidOn: { gte: chartFrom } },
-    select: { paidOn: true, amountPaise: true },
+    where: { paidOn: { gte: chartFrom }, ...paymentWhere(course, paid) },
+    select: { paidOn: true, amountPaise: true, tuitionPaise: true },
   });
   for (const p of payments) {
     const point = points.get(range === "overall" ? monthKey(p.paidOn) : dayKey(p.paidOn));
-    if (point) point.paise += p.amountPaise;
+    if (point) point.paise += share(p);
   }
-  return { totalPaise: total._sum.amountPaise ?? 0, points: [...points.values()] };
+  return { totals, points: [...points.values()] };
 }
 
-export async function pendingDues() {
-  const students = await allStudentFees();
-  const owing = students.filter((s) => s.duePaise > 0);
+export async function pendingDues(course: CourseFilter = "all") {
+  const dues = (await allStudentFees()).map((s) =>
+    course === "tuition" ? s.tuitionDuePaise : course === "full" ? s.yearlyDuePaise : s.duePaise
+  );
+  const owing = dues.filter((paise) => paise > 0);
   return {
-    totalPaise: owing.reduce((sum, s) => sum + s.duePaise, 0),
+    totalPaise: owing.reduce((sum, paise) => sum + paise, 0),
     students: owing.length,
   };
 }

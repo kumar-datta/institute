@@ -1,0 +1,51 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { Role } from "@prisma/client";
+import { DemoPayment } from "@/components/DemoPayment";
+import { secondaryButton } from "@/components/ui/Modal";
+import { requireRole } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { formatPaise } from "@/lib/money";
+import { paymentGateway } from "@/lib/payment-gateway";
+
+export default async function DemoPaymentPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireRole([Role.STUDENT]);
+  const { id } = await params;
+  const order = await prisma.onlinePayment.findFirst({
+    where: { id, studentId: user.id, gateway: "DEMO" },
+  });
+  if (!order || paymentGateway()?.name !== "DEMO") notFound();
+  if (order.paymentId) redirect(`/student/fees/receipt/${order.paymentId}`);
+
+  return (
+    <div className="mx-auto max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6">
+      <h1 className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-center text-lg font-bold text-amber-900">
+        Demo payment, no real money
+      </h1>
+      <dl className="space-y-2 text-sm">
+        <div className="flex justify-between">
+          <dt className="text-slate-500">Student</dt>
+          <dd className="font-medium">
+            {user.name} ({user.loginId})
+          </dd>
+        </div>
+        <div className="flex justify-between">
+          <dt className="text-slate-500">Amount</dt>
+          <dd className="text-xl font-bold">{formatPaise(order.amountPaise)}</dd>
+        </div>
+      </dl>
+      {order.status === "PENDING" ? (
+        <DemoPayment orderId={order.id} />
+      ) : (
+        <div className="space-y-4">
+          <p role="status" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+            This payment failed. Nothing was paid and your balance has not changed.
+          </p>
+          <Link href="/student/fees" className={secondaryButton}>
+            Back to my fees
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
