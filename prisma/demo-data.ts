@@ -1,5 +1,13 @@
 /** Fictional people and simple questions for the demonstration accounts. */
 
+/** Tuition students: class, and how many months ago they joined, on which day. */
+export const DEMO_TUITION_STUDENTS = [
+  { name: "Ishaan Sample", level: 8, monthsAgo: 0, day: 5 },
+  { name: "Jaya Sample", level: 7, monthsAgo: 2, day: 15 },
+  { name: "Leela Sample", level: 6, monthsAgo: 3, day: 1 },
+  { name: "Mohan Sample", level: 5, monthsAgo: 1, day: 20, ownFeeRupees: 1500 },
+];
+
 export const DEMO_STUDENT_NAMES = [
   "Aarav Sample", "Diya Sample", "Kiran Sample", "Meena Sample", "Rohan Sample", "Sita Sample",
   "Varun Sample", "Lakshmi Sample", "Nikhil Sample", "Pooja Sample", "Sanjay Sample", "Tara Sample",

@@ -27,6 +27,13 @@ To move a database from before the two boards were added, run `npx tsx prisma/up
 | `GROK_API_KEY` | No | Used for xAI's Grok, only when `AI_API_KEY` is not set |
 | `GROK_MODEL` | No | Default: `grok-4.7` |
 | `DAILY_TEST_LIMIT` | No | Tests a student can make in a day. Default: 10 |
+| `DEMO_PAYMENTS` | No | `on` allows the demo payment page with `npm start`. It is always on with `npm run dev`. Never set it on a real site |
+| `SMTP_USER` | For email | Gmail address that sends the reminders |
+| `SMTP_PASS` | For email | A Google app password, not the account's normal password |
+| `EMAIL_TEST_TO` | For email tests | In test mode every email goes to this address |
+| `EMAIL_MODE` | No | `test` (default) or `live`. Live sends to the address saved for each student |
+| `EMAIL_FROM` | No | Sender address. Default: `SMTP_USER` |
+| `SMTP_HOST`, `SMTP_PORT` | No | Default: `smtp.gmail.com` and `465` |
 | `SEED_ADMIN_PASSWORD` | No | First admin password. A random one is made if it is not set |
 
 Never commit `.env`. Restart the site after changing it.
@@ -41,10 +48,33 @@ AI questions can still be wrong. Lesson summaries help a lot, so add them for ea
 
 ## Sample data
 
-- `npm run demo:seed` adds 24 made-up students, 5 teachers, fees, payments and test results. Running it again replaces them with a fresh set.
+- `npm run demo:seed` adds 24 full-time and 4 tuition students, 5 teachers, fees, payments and test results. All are made up. Running it again replaces them with a fresh set.
 - `npm run demo:clear` removes them.
 
 Sample accounts have login IDs that start with `DEMO-`. Their password is in `prisma/local.db-demo-login.txt`, which git ignores. Real records are never changed. Run `demo:clear` before real use.
+
+## Fees
+
+The admin sets each class's fees on the dashboard. Teachers cannot see or change them.
+
+- **Full-time**: one yearly fee, the same whatever the joining date. A student can have a discount.
+- **Tuition (part-time)**: a monthly fee for the class, or a different one for one student. The joining month is charged for the days left, counting 30 days in a month: fee x (30 - joining day) / 30, to the nearest rupee. Joining on the 1st pays the full month. Joining on the 30th or 31st pays nothing for that month.
+
+Each month's tuition charge is saved once. Changing a fee later affects only months not charged yet. Unpaid months carry over to the next school year. A student who is made inactive gets no more charges. If they return, charges start again from that month.
+
+The office records cash, UPI, bank and cheque payments. Students can also pay online from their fees page. For now this opens a demo page where no money moves. To connect a real service such as Razorpay, add it in `src/lib/payment-gateway.ts`.
+
+Each student with a balance gets one reminder a month, on their home page in the app. Reminders are made when the site starts, every hour while it runs, and when the student opens their home page.
+
+### Email, WhatsApp and SMS
+
+The Reminders list under Fees shows the state of each.
+
+- **Email**: free with a Gmail account. Turn on 2-Step Verification in the Google account, create an app password, and fill in `SMTP_USER`, `SMTP_PASS` and `EMAIL_TEST_TO`. In test mode the admin presses Email reminders and every email goes to the test address. In live mode emails also go out by themselves, once a month for each student. At most 400 are sent in a day, as Gmail stops at about 500. Live mode refuses to send while sample fees are in use.
+- **WhatsApp**: the button opens WhatsApp with the message typed in, and the admin presses Send there. The site records only that it was opened. It is off for classes that still have a sample fee.
+- **SMS**: not connected. It needs a paid service. The list shows the exact text.
+
+To add a paid SMS or WhatsApp service, start in `src/lib/notifications.ts`.
 
 ## Textbooks
 
@@ -68,8 +98,8 @@ The database keeps a kind (`source`) and a place (`location`) for each book, so 
 
 - Move from SQLite to a database server such as PostgreSQL, with daily backups.
 - Serve the site over HTTPS, behind a proxy that sets the visitor's address itself. The login limit relies on it.
-- Watching for tab switches and blocking copying discourage cheating but cannot prevent it.
-- Online fee payment is not connected.
+- Full screen, watching for tab switches and blocking copying discourage cheating but cannot prevent it.
+- Online fee payment is a demo. Connect a real service and leave `DEMO_PAYMENTS` unset.
 
 ## Checks
 

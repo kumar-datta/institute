@@ -11,8 +11,9 @@ import path from "path";
 import { PaymentMethod, Prisma, PrismaClient, TeacherType } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { buildReport, percentageOf, performanceLevel } from "../src/lib/marking";
-import { academicYear, addDays, startOfDay, startOfMonth } from "../src/lib/time";
-import { DEMO_QUESTIONS, DEMO_STUDENT_NAMES } from "./demo-data";
+import { academicYear, addDays, monthKey, startOfDay, startOfMonth } from "../src/lib/time";
+import { addMissingCharges } from "../src/lib/tuition";
+import { DEMO_QUESTIONS, DEMO_STUDENT_NAMES, DEMO_TUITION_STUDENTS } from "./demo-data";
 
 const prisma = new PrismaClient();
 const PASSWORD_FILE = path.join(__dirname, "local.db-demo-login.txt");
@@ -20,6 +21,8 @@ const HOUR = 60 * 60 * 1000;
 const DEMO_USER = { loginId: { startsWith: "DEMO-" } };
 const LEVELS = [5, 6, 7, 8];
 const YEARLY_FEE_RUPEES: Record<number, number> = { 5: 18000, 6: 20000, 7: 22000, 8: 24000 };
+
+const MONTHLY_FEE_RUPEES: Record<number, number> = { 5: 2000, 6: 2400, 7: 2700, 8: 3000 };
 
 type Tx = Prisma.TransactionClient;
 
@@ -49,6 +52,10 @@ async function clearDemo(tx: Tx): Promise<string[]> {
     });
     if (inUse === 0) {
       await tx.feePlan.delete({ where: { id: plan.id } });
+      // Real students of the class were reminded about a sample fee.
+      await tx.feeReminder.deleteMany({
+        where: { student: { studentProfile: { gradeId: plan.gradeId, courseType: "FULL_TIME" } } },
+      });
     } else {
       await tx.feePlan.update({ where: { id: plan.id }, data: { isDemo: false } });
       notes.push(
@@ -56,8 +63,23 @@ async function clearDemo(tx: Tx): Promise<string[]> {
       );
     }
   }
+  const tuitionPlans = await tx.tuitionPlan.findMany({
+    where: { isDemo: true },
+    include: { grade: true },
+  });
+  for (const plan of tuitionPlans) {
+    const inUse = await tx.studentProfile.count({
+      where: { gradeId: plan.gradeId, courseType: "TUITION", user: { NOT: DEMO_USER } },
+    });
+    if (inUse === 0) {
+      await tx.tuitionPlan.delete({ where: { id: plan.id } });
+    } else {
+      await tx.tuitionPlan.update({ where: { id: plan.id }, data: { isDemo: false } });
+      notes.push(`Kept the monthly tuition fee for ${plan.grade.name}, as real students pay it.`);
+    }
+  }
   await tx.announcement.deleteMany({ where: { isDemo: true } });
-  // Tests, answers, discounts, notes and sessions go with the account.
+  // Tests, discounts, tuition charges, reminders, notes and sessions go with the account.
   await tx.user.deleteMany({ where: DEMO_USER });
   return notes;
 }
@@ -171,16 +193,29 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
     }
   }
 
+  for (const grade of grades) {
+    await tx.tuitionPlan.upsert({
+      where: { gradeId: grade.id },
+      update: {},
+      create: {
+        gradeId: grade.id,
+        amountPaise: MONTHLY_FEE_RUPEES[grade.level] * 100,
+        isDemo: true,
+      },
+    });
+  }
+
   // Payments: up to one instalment of a tenth of the fee each month
   const methods: PaymentMethod[] = ["CASH", "UPI", "BANK", "CHEQUE"];
   let receipt = 0;
-  const pay = (studentId: string, amountPaise: number, paidOn: Date, method: PaymentMethod, note?: string) =>
+  const pay = (studentId: string, amountPaise: number, paidOn: Date, method: PaymentMethod, note?: string, tuitionPaise = 0) =>
     tx.payment.create({
       data: {
         receiptNo: `DEMO/${academicYear(paidOn)}/${String(++receipt).padStart(4, "0")}`,
         studentId,
         academicYear: academicYear(paidOn),
         amountPaise,
+        tuitionPaise,
         method,
         paidOn,
         note: note ?? "Sample payment",
@@ -215,6 +250,67 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
   const wrong = await pay(students[5].user.id, 100000, addDays(now, -3), "CASH", "Sample mistake");
   const reversal = await pay(students[5].user.id, -100000, addDays(now, -3), "CASH", "Sample correction");
   await tx.payment.update({ where: { id: reversal.id }, data: { reversesId: wrong.id } });
+
+  // An online payment keeps its own record next to the receipt.
+  const payOnline = async (studentId: string, amountPaise: number, paidOn: Date, tuitionPaise = 0) => {
+    const { id } = await pay(studentId, amountPaise, paidOn, "ONLINE_DEMO", undefined, tuitionPaise);
+    await tx.onlinePayment.create({
+      data: {
+        studentId,
+        amountPaise,
+        gateway: "DEMO",
+        status: "SUCCEEDED",
+        requestId: `demo-${id}`,
+        paymentId: id,
+        createdAt: paidOn,
+        finishedAt: paidOn,
+      },
+    });
+  };
+  await payOnline(students[1].user.id, 200000, now);
+  await payOnline(students[8].user.id, 150000, addDays(now, -2));
+
+  // Tuition students. The first joined on the 5th, so 25 of 30 days are charged.
+  for (const [i, t] of DEMO_TUITION_STUDENTS.entries()) {
+    const loginId = `DEMO-T${String(i + 1).padStart(2, "0")}`;
+    let joinedOn = addDays(startOfMonth(now, -t.monthsAgo), t.day - 1);
+    if (joinedOn > now) joinedOn = addDays(startOfMonth(now, -1), t.day - 1);
+    const { id } = await tx.user.create({
+      data: {
+        loginId,
+        name: t.name,
+        role: "STUDENT",
+        passwordHash,
+        mustChangePassword: false,
+        studentProfile: {
+          create: {
+            studentId: loginId,
+            gradeId: gradeOf.get(t.level)!.id,
+            sectionId: sectionA.id,
+            board: i % 2 === 0 ? "STATE" : "CBSE",
+            rollNumber: String(20 + i),
+            courseType: "TUITION",
+            joinedOn,
+            tuitionFrom: monthKey(joinedOn),
+            monthlyFeePaise: t.ownFeeRupees ? t.ownFeeRupees * 100 : null,
+          },
+        },
+      },
+    });
+    await addMissingCharges(tx, { studentId: id }, now);
+    // The first student has paid nothing. The others owe only the latest month.
+    const charges = await tx.tuitionCharge.findMany({
+      where: { studentId: id },
+      orderBy: { month: "asc" },
+    });
+    for (const [c, charge] of (i === 0 ? [] : charges.slice(0, -1)).entries()) {
+      const paidOn = new Date(
+        Math.min(startOfMonth(now, c - charges.length + 2).getTime() + 35 * HOUR, now.getTime())
+      );
+      if ((c + i) % 2 === 0) await payOnline(id, charge.amountPaise, paidOn, charge.amountPaise);
+      else await pay(id, charge.amountPaise, paidOn, "CASH", undefined, charge.amountPaise);
+    }
+  }
 
   // Past tests. Every sixth student finds them hard.
   for (const { user, grade, board, i } of students) {
