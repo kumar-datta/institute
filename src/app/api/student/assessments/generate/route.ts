@@ -30,7 +30,8 @@ export async function POST(req: NextRequest) {
   if (!subject) return fail("This subject is not part of your class and board.", 403);
 
   const lessonId = text(body.lessonId);
-  const count = Math.min(Math.max(Math.round(Number(body.questionCount)) || 5, 1), MAX_QUESTIONS);
+  const max = MAX_QUESTIONS[category as AssessmentCategory];
+  const count = Math.min(Math.max(Math.round(Number(body.questionCount)) || 5, 1), max);
 
   if (inProgress.has(user.id)) return fail("Your test is already being prepared.", 409);
   inProgress.add(user.id);

@@ -26,7 +26,7 @@ export function TestHeading({ heading }: { heading: Heading }) {
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {heading.usesSample && (
           <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
-            Sample questions
+            Sample questions, as the AI was not available
           </span>
         )}
         {heading.generalLevel && (

@@ -71,10 +71,12 @@ export function PrepareWizardClient({
     };
   }, [subjectId]);
 
-  const finalCount =
-    customCount.trim() !== ""
-      ? Math.min(Math.max(Number(customCount) || 5, 1), 30)
-      : questionCount;
+  // Written answers take longer to write and to mark, so those tests are shorter.
+  const maxCount = category === "DESCRIPTIVE" ? 10 : 30;
+  const finalCount = Math.min(
+    Math.max(customCount.trim() !== "" ? Number(customCount) || 5 : questionCount, 1),
+    maxCount
+  );
 
   async function handleStart() {
     setError(null);
@@ -310,7 +312,7 @@ export function PrepareWizardClient({
           Step 4: Number of questions
         </h2>
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
-          {[5, 10, 15, 20].map((num) => (
+          {[5, 10, 15, 20].filter((num) => num <= maxCount).map((num) => (
             <button
               key={num}
               type="button"
@@ -319,7 +321,7 @@ export function PrepareWizardClient({
                 setCustomCount("");
               }}
               className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
-                customCount === "" && questionCount === num
+                customCount === "" && finalCount === num
                   ? "border-indigo-600 bg-indigo-600 text-white"
                   : "border-slate-200 text-slate-700 hover:bg-slate-50"
               }`}
@@ -330,16 +332,21 @@ export function PrepareWizardClient({
           <input
             type="number"
             min={1}
-            max={30}
+            max={maxCount}
             value={customCount}
             onChange={(e) => setCustomCount(e.target.value)}
-            placeholder="Custom (1–30)"
+            placeholder={`Custom (1–${maxCount})`}
             className="w-36 rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
         </div>
       </section>
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-4">
+        {generating && (
+          <p role="status" className="text-sm text-slate-600">
+            New questions may be written for you. This can take up to a minute.
+          </p>
+        )}
         <button
           type="button"
           onClick={handleStart}

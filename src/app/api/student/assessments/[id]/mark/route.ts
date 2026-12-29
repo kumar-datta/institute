@@ -4,7 +4,7 @@ import { fail } from "@/lib/api";
 import { markWrittenTest } from "@/lib/assessments";
 import { requireApiRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { hasGrokKey } from "@/lib/grok";
+import { hasAiKey } from "@/lib/ai";
 
 /** Tries again to mark written answers that are still pending. */
 export async function POST(_req: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -18,7 +18,7 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ id: s
   if (!test) return fail("Test not found.", 404);
   if (test.markingStatus === "NOT_SUBMITTED") return fail("Submit the test first.", 409);
   if (test.markingStatus === "DONE") return NextResponse.json({ ok: true });
-  if (!hasGrokKey()) {
+  if (!hasAiKey()) {
     return fail("Marking is not switched on yet. Your answers are saved, so please try later.", 503);
   }
   after(() => markWrittenTest(id));

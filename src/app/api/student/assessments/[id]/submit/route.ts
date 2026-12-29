@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
       ? (body.reason as SubmitReason)
       : SubmitReason.STUDENT;
   const answers = (Array.isArray(body.answers) ? body.answers : [])
-    .slice(0, MAX_QUESTIONS)
+    .slice(0, MAX_QUESTIONS.MCQ)
     .map(cleanAnswer)
     .filter((a) => a !== null);
 
