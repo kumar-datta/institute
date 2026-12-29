@@ -3,47 +3,69 @@ import { Role } from "@prisma/client";
 import {
   BookOpen,
   ClipboardCheck,
-  FileQuestion,
   KeyRound,
-  Megaphone,
   UserCheck,
   Mail,
   Phone,
   Briefcase,
 } from "lucide-react";
+import { AnnouncementList } from "@/components/AnnouncementList";
+import { listAnnouncements } from "@/lib/announcements";
 import { requireRole } from "@/lib/auth";
-
-const PHASE2_MODULES = [
-  {
-    id: "textbooks",
-    title: "Textbooks & Resources",
-    description: "Upload and organize chapter-wise reading material.",
-    icon: BookOpen,
-  },
-  {
-    id: "question-bank",
-    title: "Question Bank",
-    description: "Create and curate topic-tagged questions.",
-    icon: FileQuestion,
-  },
-  {
-    id: "assessments",
-    title: "Assessments",
-    description: "Schedule tests, quizzes, and review submissions.",
-    icon: ClipboardCheck,
-  },
-  {
-    id: "announcements",
-    title: "Announcements",
-    description: "Post updates for your assigned classes.",
-    icon: Megaphone,
-  },
-];
+import { prisma } from "@/lib/db";
+import { canSeeResults, manageableSubjects } from "@/lib/teacher-scope";
+import { TEACHER_TYPE_HELP, TEACHER_TYPE_LABEL } from "@/lib/teacher-types";
 
 export default async function TeacherDashboardPage() {
   const user = await requireRole([Role.TEACHER]);
   const profile = user.teacherProfile;
   const assignments = profile?.assignments ?? [];
+  const [subjects, announcements, inCharge, mentees] = await Promise.all([
+    manageableSubjects(user),
+    listAnnouncements(user, 3),
+    profile?.type === "IN_CHARGE"
+      ? prisma.teacherProfile.findUnique({
+          where: { id: profile.id },
+          select: { inChargeGrade: true, inChargeSection: true },
+        })
+      : null,
+    profile?.type === "MENTOR"
+      ? prisma.studentProfile.count({
+          where: { mentorId: profile.id, user: { status: "ACTIVE" } },
+        })
+      : 0,
+  ]);
+  const role = !profile
+    ? "Teacher"
+    : profile.type === "IN_CHARGE"
+    ? `${TEACHER_TYPE_LABEL.IN_CHARGE}, ${inCharge?.inChargeGrade?.name ?? "no class yet"} ${
+        inCharge?.inChargeSection?.name ?? ""
+      }`.trim()
+    : profile.type === "MENTOR"
+    ? `${TEACHER_TYPE_LABEL.MENTOR} for ${mentees} student${mentees === 1 ? "" : "s"}`
+    : TEACHER_TYPE_LABEL[profile.type];
+  const modules = [
+    ...(canSeeResults(user)
+      ? [
+          {
+            title: "Student results",
+            description: profile ? TEACHER_TYPE_HELP[profile.type] : "",
+            icon: ClipboardCheck,
+            href: "/teacher/results",
+          },
+        ]
+      : []),
+    ...(subjects.length > 0
+      ? [
+          {
+            title: "Books and lessons",
+            description: "Add textbooks and lessons for the subjects you teach.",
+            icon: BookOpen,
+            href: "/teacher/content",
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="space-y-8">
@@ -52,7 +74,7 @@ export default async function TeacherDashboardPage() {
           Welcome, {user.name}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Your Teacher workspace for classes, subjects, and upcoming tools.
+          {role}
         </p>
       </div>
 
@@ -143,34 +165,27 @@ export default async function TeacherDashboardPage() {
         </div>
       </div>
 
-      {/* Phase 2 Placeholders */}
-      <div>
-        <h2 className="text-base font-bold text-slate-900">
-          Teaching Modules
-        </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PHASE2_MODULES.map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <div
-                key={mod.id}
-                id={mod.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 opacity-90"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
-                    Coming in the next phase
-                  </span>
-                </div>
-                <h3 className="mt-4 font-bold text-slate-900">{mod.title}</h3>
-                <p className="mt-1 text-xs text-slate-500">{mod.description}</p>
+      {modules.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {modules.map(({ title, description, icon: Icon, href }) => (
+            <Link
+              key={href}
+              href={href}
+              className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-xs transition hover:border-indigo-400"
+            >
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                <Icon className="h-5 w-5" />
               </div>
-            );
-          })}
+              <h3 className="mt-4 font-bold text-slate-900">{title}</h3>
+              <p className="mt-1 text-xs text-slate-500">{description}</p>
+            </Link>
+          ))}
         </div>
+      )}
+
+      <div className="space-y-4">
+        <h2 className="text-base font-bold text-slate-900">Latest announcements</h2>
+        <AnnouncementList items={announcements} />
       </div>
     </div>
   );

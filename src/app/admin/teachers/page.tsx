@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { sortSubjects } from "@/lib/boards";
 import {
   AdminTeachersClient,
   TeacherRow,
@@ -34,7 +35,8 @@ export default async function AdminTeachersPage({
     }),
     prisma.grade.findMany({ orderBy: { level: "asc" } }),
     prisma.section.findMany({ orderBy: { name: "asc" } }),
-    prisma.subject.findMany({ orderBy: { name: "asc" } }),
+    // Subjects no class uses any more, such as Biology, stay only for old records.
+    prisma.subject.findMany({ where: { grades: { some: {} } } }),
   ]);
 
   const initialTeachers: TeacherRow[] = teachers.map((t) => ({
@@ -46,6 +48,9 @@ export default async function AdminTeachersPage({
     employeeId: t.teacherProfile?.employeeId ?? t.loginId,
     phone: t.teacherProfile?.phone ?? "",
     designation: t.teacherProfile?.designation ?? "",
+    type: t.teacherProfile?.type ?? "OTHER",
+    inChargeGradeId: t.teacherProfile?.inChargeGradeId ?? "",
+    inChargeSectionId: t.teacherProfile?.inChargeSectionId ?? "",
     assignments:
       t.teacherProfile?.assignments.map((a) => ({
         id: a.id,
@@ -63,7 +68,7 @@ export default async function AdminTeachersPage({
       initialTeachers={initialTeachers}
       grades={grades.map((g) => ({ id: g.id, name: g.name }))}
       sections={sections.map((s) => ({ id: s.id, name: s.name }))}
-      subjects={subjects.map((sub) => ({ id: sub.id, name: sub.name }))}
+      subjects={sortSubjects(subjects).map((sub) => ({ id: sub.id, name: sub.name }))}
       openAddInitially={params.action === "add"}
     />
   );

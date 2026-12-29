@@ -3,6 +3,7 @@ import { Role, UserStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireApiRole, revokeUserSessions } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { checkTeacherRole } from "@/lib/teacher-form";
 
 export async function PATCH(
   req: NextRequest,
@@ -29,7 +30,6 @@ export async function PATCH(
     phone?: string;
     designation?: string;
     status?: UserStatus;
-    assignments?: { gradeId: string; sectionId: string; subjectId: string }[];
   };
   try {
     body = await req.json();
@@ -73,6 +73,25 @@ export async function PATCH(
     );
   }
 
+  const checked = await checkTeacherRole(body);
+  if (!checked.ok) {
+    return NextResponse.json({ error: checked.error }, { status: 400 });
+  }
+  const profileId = existing.teacherProfile.id;
+  if (existing.teacherProfile.type === "MENTOR" && checked.role.type !== "MENTOR") {
+    const mentees = await prisma.studentProfile.count({ where: { mentorId: profileId } });
+    if (mentees > 0) {
+      return NextResponse.json(
+        {
+          error: `This mentor still has ${mentees} student${
+            mentees === 1 ? "" : "s"
+          }. Give them another mentor first.`,
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id },
@@ -83,36 +102,30 @@ export async function PATCH(
     });
 
     await tx.teacherProfile.update({
-      where: { id: existing.teacherProfile!.id },
+      where: { id: profileId },
       data: {
         phone: body.phone?.trim() || null,
         designation: body.designation?.trim() || null,
+        ...checked.role,
       },
     });
 
-    if (Array.isArray(body.assignments)) {
-      await tx.teacherAssignment.deleteMany({
-        where: { teacherId: existing.teacherProfile!.id },
-      });
-
-      if (body.assignments.length > 0) {
-        await tx.teacherAssignment.createMany({
-          data: body.assignments.map((a) => ({
-            teacherId: existing.teacherProfile!.id,
-            gradeId: a.gradeId,
-            sectionId: a.sectionId,
-            subjectId: a.subjectId,
-          })),
-        });
-      }
-    }
+    await tx.teacherAssignment.deleteMany({ where: { teacherId: profileId } });
+    await tx.teacherAssignment.createMany({
+      data: checked.assignments.map((a) => ({ ...a, teacherId: profileId })),
+    });
   });
 
   await logAudit({
     action: "EDIT_TEACHER",
     actorId: auth.user.id,
     targetId: id,
-    metadata: { employeeId: existing.teacherProfile.employeeId, name },
+    metadata: {
+      employeeId: existing.teacherProfile.employeeId,
+      name,
+      typeFrom: existing.teacherProfile.type,
+      typeTo: checked.role.type,
+    },
   });
 
   return NextResponse.json({ ok: true });

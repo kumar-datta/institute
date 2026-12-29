@@ -14,20 +14,6 @@ export interface Viewer {
   } | null;
 }
 
-export const TEACHER_TYPE_LABEL: Record<TeacherType, string> = {
-  HEADMASTER: "Headmaster",
-  IN_CHARGE: "Class In-charge",
-  SUBJECT_TEACHER: "Subject Teacher",
-  MENTOR: "Mentor",
-  OTHER: "Other Staff",
-};
-
-export function parseTeacherType(raw: unknown): TeacherType | null {
-  return typeof raw === "string" && Object.hasOwn(TEACHER_TYPE_LABEL, raw)
-    ? (raw as TeacherType)
-    : null;
-}
-
 /** Which students the viewer may look up. Null means none. */
 export function visibleStudents(viewer: Viewer): Prisma.UserWhereInput | null {
   const base = { role: "STUDENT" as const };
@@ -139,4 +125,14 @@ export function announcementScope(
     return { gradeId: tp.inChargeGradeId, sectionId: tp.inChargeSectionId };
   }
   return null;
+}
+
+/** Notes are for the people guiding a student as a whole, not for subject teachers. */
+export function canReadNotes(viewer: Viewer): boolean {
+  if (viewer.role === "ADMIN") return true;
+  const type = viewer.teacherProfile?.type;
+  return (
+    viewer.role === "TEACHER" &&
+    (type === "MENTOR" || type === "HEADMASTER" || type === "IN_CHARGE")
+  );
 }

@@ -1,15 +1,7 @@
 import { Role } from "@prisma/client";
 import { requireRole } from "@/lib/auth";
+import { canSeeResults, manageableSubjects } from "@/lib/teacher-scope";
 import { PortalShell } from "@/components/PortalShell";
-
-const TEACHER_NAV = [
-  { label: "Dashboard", href: "/teacher" },
-  { label: "Textbooks & Resources", href: "#textbooks", badge: "Phase 2" },
-  { label: "Question Bank", href: "#question-bank", badge: "Phase 2" },
-  { label: "Assessments", href: "#assessments", badge: "Phase 2" },
-  { label: "Announcements", href: "#announcements", badge: "Phase 2" },
-  { label: "Change Password", href: "/change-password" },
-];
 
 export default async function TeacherLayout({
   children,
@@ -18,12 +10,21 @@ export default async function TeacherLayout({
 }) {
   const user = await requireRole([Role.TEACHER]);
 
+  const subjects = await manageableSubjects(user);
+  const nav = [
+    { label: "Dashboard", href: "/teacher" },
+    ...(canSeeResults(user) ? [{ label: "Results", href: "/teacher/results" }] : []),
+    ...(subjects.length > 0 ? [{ label: "Books and Lessons", href: "/teacher/content" }] : []),
+    { label: "Announcements", href: "/teacher/announcements" },
+    { label: "Change Password", href: "/change-password" },
+  ];
+
   return (
     <PortalShell
       instituteName="Bala Edu Center"
       userName={user.name}
       roleLabel="Teacher"
-      navItems={TEACHER_NAV}
+      navItems={nav}
     >
       {children}
     </PortalShell>

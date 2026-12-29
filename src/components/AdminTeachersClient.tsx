@@ -12,6 +12,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import type { TeacherType } from "@prisma/client";
+import { TEACHER_TYPE_HELP, TEACHER_TYPE_LABEL } from "@/lib/teacher-types";
 import { TempPasswordModal } from "./TempPasswordModal";
 
 interface OptionItem {
@@ -38,6 +40,9 @@ export interface TeacherRow {
   employeeId: string;
   phone: string;
   designation: string;
+  type: TeacherType;
+  inChargeGradeId: string;
+  inChargeSectionId: string;
   assignments: AssignmentItem[];
 }
 
@@ -68,6 +73,9 @@ export function AdminTeachersClient({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [designation, setDesignation] = useState("");
+  const [type, setType] = useState<TeacherType>("SUBJECT_TEACHER");
+  const [inChargeGradeId, setInChargeGradeId] = useState("");
+  const [inChargeSectionId, setInChargeSectionId] = useState("");
   const [assignments, setAssignments] = useState<
     { gradeId: string; sectionId: string; subjectId: string }[]
   >([]);
@@ -100,6 +108,9 @@ export function AdminTeachersClient({
     setEmail("");
     setPhone("");
     setDesignation("");
+    setType("SUBJECT_TEACHER");
+    setInChargeGradeId("");
+    setInChargeSectionId("");
     setAssignments([]);
     setFormError(null);
     setFormOpen(true);
@@ -112,6 +123,9 @@ export function AdminTeachersClient({
     setEmail(teacher.email ?? "");
     setPhone(teacher.phone);
     setDesignation(teacher.designation);
+    setType(teacher.type);
+    setInChargeGradeId(teacher.inChargeGradeId);
+    setInChargeSectionId(teacher.inChargeSectionId);
     setAssignments(
       teacher.assignments.map((a) => ({
         gradeId: a.gradeId,
@@ -160,6 +174,9 @@ export function AdminTeachersClient({
             email,
             phone,
             designation,
+            type,
+            inChargeGradeId,
+            inChargeSectionId,
             assignments: uniqueAssignments,
           }),
         });
@@ -180,6 +197,9 @@ export function AdminTeachersClient({
             email,
             phone,
             designation,
+            type,
+            inChargeGradeId,
+            inChargeSectionId,
             assignments: uniqueAssignments,
           }),
         });
@@ -300,6 +320,7 @@ export function AdminTeachersClient({
               <th className="px-4 py-3">Employee ID</th>
               <th className="px-4 py-3">Email</th>
               <th className="px-4 py-3">Phone</th>
+              <th className="px-4 py-3">Type</th>
               <th className="px-4 py-3">Assigned Classes / Subjects</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-right">Actions</th>
@@ -309,7 +330,7 @@ export function AdminTeachersClient({
             {filteredTeachers.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-4 py-8 text-center text-sm text-slate-500"
                 >
                   No teachers found matching your criteria.
@@ -331,6 +352,17 @@ export function AdminTeachersClient({
                   </td>
                   <td className="px-4 py-3 text-slate-600">{t.email || "—"}</td>
                   <td className="px-4 py-3 text-slate-600">{t.phone || "—"}</td>
+                  <td className="px-4 py-3">
+                    <div className="whitespace-nowrap text-slate-900">
+                      {TEACHER_TYPE_LABEL[t.type]}
+                    </div>
+                    {t.type === "IN_CHARGE" && (
+                      <div className="text-xs text-slate-500">
+                        {grades.find((g) => g.id === t.inChargeGradeId)?.name}{" "}
+                        {sections.find((s) => s.id === t.inChargeSectionId)?.name}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     {t.assignments.length === 0 ? (
                       <span className="text-xs text-slate-400">
@@ -492,6 +524,61 @@ export function AdminTeachersClient({
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
+
+              <div>
+                <label
+                  htmlFor="teacher-type"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Type of teacher *
+                </label>
+                <select
+                  id="teacher-type"
+                  value={type}
+                  onChange={(e) => setType(e.target.value as TeacherType)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  {Object.entries(TEACHER_TYPE_LABEL).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-slate-500">{TEACHER_TYPE_HELP[type]}</p>
+              </div>
+
+              {type === "IN_CHARGE" && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <select
+                    aria-label="In charge of class"
+                    required
+                    value={inChargeGradeId}
+                    onChange={(e) => setInChargeGradeId(e.target.value)}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">In charge of class</option>
+                    {grades.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="In charge of section"
+                    required
+                    value={inChargeSectionId}
+                    onChange={(e) => setInChargeSectionId(e.target.value)}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">Section</option>
+                    {sections.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        Section {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Class & Subject Assignments */}
               <div>

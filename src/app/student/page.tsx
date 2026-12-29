@@ -4,6 +4,7 @@ import {
   Award,
   BookOpen,
   ClipboardList,
+  IndianRupee,
   KeyRound,
   Lock,
   Megaphone,
@@ -31,8 +32,15 @@ const STUDENT_MODULES = [
     title: "Announcements",
     description: "Class notices and school updates.",
     icon: Megaphone,
-    href: null as string | null,
-    badge: "Coming in the next phase",
+    href: "/student/announcements",
+    badge: "Read",
+  },
+  {
+    title: "My Fees",
+    description: "What you have paid this year and what is due.",
+    icon: IndianRupee,
+    href: "/student/fees",
+    badge: "View",
   },
 ];
 
@@ -153,7 +161,6 @@ export default async function StudentDashboardPage() {
         </div>
       </div>
 
-      {/* Phase 2 Module Cards */}
       <div>
         <h2 className="text-base font-bold text-slate-900">
           Learning Modules
@@ -161,47 +168,23 @@ export default async function StudentDashboardPage() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STUDENT_MODULES.map((mod) => {
             const Icon = mod.icon;
-            const cardInner = (
-              <>
+            return (
+              <Link
+                key={mod.title}
+                href={mod.href}
+                className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-xs transition hover:border-indigo-400"
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-                      mod.href
-                        ? "bg-indigo-100 text-indigo-700"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
                     <Icon className="h-5 w-5" />
                   </div>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                      mod.href
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-amber-50 text-amber-700"
-                    }`}
-                  >
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                     {mod.badge}
                   </span>
                 </div>
                 <h3 className="mt-4 font-bold text-slate-900">{mod.title}</h3>
                 <p className="mt-1 text-xs text-slate-500">{mod.description}</p>
-              </>
-            );
-            return mod.href ? (
-              <Link
-                key={mod.title}
-                href={mod.href}
-                className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-xs hover:border-indigo-400 transition"
-              >
-                {cardInner}
               </Link>
-            ) : (
-              <div
-                key={mod.title}
-                className="rounded-2xl border border-slate-200 bg-white p-5 opacity-90"
-              >
-                {cardInner}
-              </div>
             );
           })}
         </div>

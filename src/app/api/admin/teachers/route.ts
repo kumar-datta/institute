@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth";
 import { generateEmployeeId, normalizeLoginId } from "@/lib/id-generator";
 import { logAudit } from "@/lib/audit";
+import { checkTeacherRole } from "@/lib/teacher-form";
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiRole([Role.ADMIN]);
@@ -68,6 +69,9 @@ export async function GET(req: NextRequest) {
       employeeId: t.teacherProfile?.employeeId ?? t.loginId,
       phone: t.teacherProfile?.phone ?? "",
       designation: t.teacherProfile?.designation ?? "",
+      type: t.teacherProfile?.type ?? "OTHER",
+      inChargeGradeId: t.teacherProfile?.inChargeGradeId ?? "",
+      inChargeSectionId: t.teacherProfile?.inChargeSectionId ?? "",
       assignments:
         t.teacherProfile?.assignments.map((a) => ({
           id: a.id,
@@ -94,7 +98,6 @@ export async function POST(req: NextRequest) {
     email?: string;
     phone?: string;
     designation?: string;
-    assignments?: { gradeId: string; sectionId: string; subjectId: string }[];
   };
   try {
     body = await req.json();
@@ -108,6 +111,11 @@ export async function POST(req: NextRequest) {
       { error: "Full name is required." },
       { status: 400 }
     );
+  }
+
+  const checked = await checkTeacherRole(body);
+  if (!checked.ok) {
+    return NextResponse.json({ error: checked.error }, { status: 400 });
   }
 
   const employeeId = body.employeeId?.trim()
@@ -142,16 +150,8 @@ export async function POST(req: NextRequest) {
           employeeId,
           phone: body.phone?.trim() || null,
           designation: body.designation?.trim() || null,
-          assignments:
-            body.assignments && body.assignments.length > 0
-              ? {
-                  create: body.assignments.map((a) => ({
-                    gradeId: a.gradeId,
-                    sectionId: a.sectionId,
-                    subjectId: a.subjectId,
-                  })),
-                }
-              : undefined,
+          ...checked.role,
+          assignments: { create: checked.assignments },
         },
       },
     },
@@ -161,7 +161,7 @@ export async function POST(req: NextRequest) {
     action: "CREATE_TEACHER",
     actorId: auth.user.id,
     targetId: created.id,
-    metadata: { employeeId, name },
+    metadata: { employeeId, name, type: checked.role.type },
   });
 
   return NextResponse.json({
