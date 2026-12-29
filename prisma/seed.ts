@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import { PrismaClient, Role, UserStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { applyCurriculum } from "./curriculum";
+import { loadSampleQuestions } from "./sample-questions";
 
 const prisma = new PrismaClient();
 
@@ -16,8 +18,9 @@ async function main() {
     where: { loginId: "ADMIN-001", role: Role.ADMIN },
   });
 
-  const existingAdmin = await prisma.user.findUnique({
-    where: { loginId: adminLoginId },
+  // Any admin counts, so a renamed admin login never leads to a second one.
+  const existingAdmin = await prisma.user.findFirst({
+    where: { role: Role.ADMIN },
   });
 
   if (!existingAdmin) {
@@ -35,7 +38,7 @@ async function main() {
     console.log(`Created Admin Login ID: ${adminEmail}`);
     console.log(`One-time Random Password: ${initialPassword}`);
   } else {
-    console.log(`Admin ${adminEmail} already exists (password unchanged).`);
+    console.log("An admin already exists (login and password unchanged).");
   }
 
   // 2. Seed Grades 1–12 (1–8 currently offered, 9–12 planned expansion)
@@ -65,78 +68,21 @@ async function main() {
     sectionMap.set(name, section.id);
   }
 
-  // 4. Seed Standard-Wise Subjects
-  const subjectList = [
-    { name: "Telugu", code: "TEL" },
-    { name: "Hindi", code: "HIN" },
-    { name: "English", code: "ENG" },
-    { name: "Maths", code: "MATH" },
-    { name: "Science", code: "SCI" },
-    { name: "Physics", code: "PHY" },
-    { name: "Chemistry", code: "CHE" },
-    { name: "Biology", code: "BIO" },
-    { name: "Social", code: "SOC" },
-  ];
-
-  const subjectMap = new Map<string, string>();
-  for (const sub of subjectList) {
-    const subject = await prisma.subject.upsert({
-      where: { code: sub.code },
-      update: { name: sub.name },
-      create: sub,
-    });
-    subjectMap.set(sub.name, subject.id);
-  }
-
-  const subjectsByStandard: Record<number, string[]> = {
-    1: ["Telugu", "Hindi", "English", "Maths", "Science", "Social"],
-    2: ["Telugu", "Hindi", "English", "Maths", "Science", "Social"],
-    3: ["Telugu", "Hindi", "English", "Maths", "Science", "Social"],
-    4: ["Telugu", "Hindi", "English", "Maths", "Science", "Social"],
-    5: ["Telugu", "Hindi", "English", "Maths", "Science", "Social"],
-    6: ["Telugu", "Hindi", "English", "Maths", "Science", "Social"],
-    7: ["Telugu", "Hindi", "English", "Maths", "Science", "Social"],
-    8: ["Telugu", "Hindi", "English", "Maths", "Physics", "Chemistry", "Biology", "Social"],
-  };
-
-  // Reset grade-subject mappings for seeded standards 1–8 so only applicable subjects appear
-  for (const grade of grades) {
-    const allowedNames = subjectsByStandard[grade.level];
-    if (!allowedNames) continue;
-
-    await prisma.gradeSubject.deleteMany({
-      where: { gradeId: grade.id },
-    });
-
-    for (const subName of allowedNames) {
-      const subjectId = subjectMap.get(subName);
-      if (!subjectId) continue;
-      await prisma.gradeSubject.upsert({
-        where: {
-          gradeId_subjectId: {
-            gradeId: grade.id,
-            subjectId,
-          },
-        },
-        update: {},
-        create: {
-          gradeId: grade.id,
-          subjectId,
-        },
-      });
-    }
-  }
+  // 4. Six core subjects for Classes 1-8 on both boards
+  await applyCurriculum(prisma);
+  const science = await prisma.subject.findUniqueOrThrow({ where: { code: "SCI" } });
 
   // 4b. Seed 8th Standard Biology Textbook & 12 Lessons
   const grade8 = grades.find((g) => g.level === 8);
-  const biologyId = subjectMap.get("Biology");
-  if (grade8 && biologyId) {
+  const scienceId = science.id;
+  if (grade8) {
     const bioTextbook = await prisma.textbook.upsert({
       where: {
-        gradeId_subjectId_fileName: {
+        board_gradeId_subjectId_location: {
+          board: "STATE",
           gradeId: grade8.id,
-          subjectId: biologyId,
-          fileName: "8 bio sci em 2020-21.pdf",
+          subjectId: scienceId,
+          location: "8 bio sci em 2020-21.pdf",
         },
       },
       update: {
@@ -144,9 +90,10 @@ async function main() {
       },
       create: {
         title: "Class 8 Biology (English Medium, 2020–21)",
-        fileName: "8 bio sci em 2020-21.pdf",
+        source: "LOCAL",
+        location: "8 bio sci em 2020-21.pdf",
         gradeId: grade8.id,
-        subjectId: biologyId,
+        subjectId: scienceId,
       },
     });
 
@@ -228,16 +175,19 @@ async function main() {
     for (const l of bioLessons) {
       const lesson = await prisma.lesson.upsert({
         where: {
-          gradeId_subjectId_lessonNumber: {
+          board_gradeId_subjectId_textbookId_lessonNumber: {
+            board: "STATE",
             gradeId: grade8.id,
-            subjectId: biologyId,
+            subjectId: scienceId,
+            textbookId: bioTextbook.id,
             lessonNumber: l.num,
           },
         },
         update: { title: l.title, summary: l.summary },
         create: {
           gradeId: grade8.id,
-          subjectId: biologyId,
+          subjectId: scienceId,
+          textbookId: bioTextbook.id,
           lessonNumber: l.num,
           title: l.title,
           summary: l.summary,
@@ -257,7 +207,7 @@ async function main() {
           data: {
             textbookId: bioTextbook.id,
             gradeId: grade8.id,
-            subjectId: biologyId,
+            subjectId: scienceId,
             lessonId: lesson.id,
             chunkIndex: l.num,
             content: `Class 8 Biology - Lesson ${l.num}: ${l.title}. Key syllabus concepts: ${l.summary}`,
@@ -266,6 +216,8 @@ async function main() {
       }
     }
   }
+
+  await loadSampleQuestions(prisma);
 
   // 4c. Seed example student Kumar (BEC2601, Standard 8)
   const sectionAId = sectionMap.get("A");

@@ -4,7 +4,9 @@ import { prisma } from "./db";
  * Generates the next unique Employee ID in the format TCH-0001, TCH-0002, etc.
  */
 export async function generateEmployeeId(): Promise<string> {
-  const count = await prisma.teacherProfile.count();
+  const count = await prisma.teacherProfile.count({
+    where: { NOT: { employeeId: { startsWith: "DEMO-" } } },
+  });
   let seq = count + 1;
   while (true) {
     const candidate = `TCH-${String(seq).padStart(4, "0")}`;
@@ -24,7 +26,9 @@ export async function generateEmployeeId(): Promise<string> {
 export async function generateStudentId(): Promise<string> {
   const yearShort = String(new Date().getFullYear()).slice(-2);
   const prefix = `BEC${yearShort}`;
-  const count = await prisma.studentProfile.count();
+  const count = await prisma.studentProfile.count({
+    where: { NOT: { studentId: { startsWith: "DEMO-" } } },
+  });
   let seq = count + 1;
   while (true) {
     const candidate = `${prefix}${String(seq).padStart(2, "0")}`;

@@ -1,63 +1,47 @@
 import fs from "fs";
 import path from "path";
+import { Readable } from "stream";
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
-import { prisma } from "@/lib/db";
+import { fail } from "@/lib/api";
 import { requireApiRole } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { studentContentWhere } from "@/lib/student-content";
+import { resolveLocalTextbook } from "@/lib/textbook-source";
 
+/** Sends a textbook PDF that is stored on this server. */
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireApiRole([Role.STUDENT, Role.TEACHER, Role.ADMIN]);
-  if (auth.error || !auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  if (auth.error || !auth.user) return fail(auth.error ?? "Unauthorized", auth.status);
 
   const { id } = await context.params;
-  const textbook = await prisma.textbook.findUnique({
-    where: { id },
-    include: { grade: true, subject: true },
-  });
+  const book = await prisma.textbook.findUnique({ where: { id } });
+  if (!book || book.source !== "LOCAL") return fail("Textbook not found.", 404);
 
-  if (!textbook) {
-    return NextResponse.json({ error: "Textbook not found." }, { status: 404 });
-  }
-
-  // Students can only access textbooks assigned to their registered standard
   if (auth.user.role === Role.STUDENT) {
-    const studentGradeId = auth.user.studentProfile?.gradeId;
-    if (!studentGradeId || studentGradeId !== textbook.gradeId) {
-      return NextResponse.json(
-        { error: "You do not have access to this standard's textbook." },
-        { status: 403 }
-      );
+    const own = studentContentWhere(auth.user);
+    if (!own || own.gradeId !== book.gradeId || own.board !== book.board) {
+      return fail("This textbook is not for your class and board.", 403);
     }
   }
 
-  // Resolve file safely inside the textbooks directory (prevent path traversal)
-  const textbooksRoot = path.resolve(process.cwd(), "textbooks");
-  const resolvedPath = path.resolve(textbooksRoot, textbook.fileName);
-  if (
-    !resolvedPath.startsWith(textbooksRoot + path.sep) ||
-    !fs.existsSync(resolvedPath)
-  ) {
-    return NextResponse.json(
-      { error: "Textbook PDF file not found on the server." },
-      { status: 404 }
-    );
-  }
+  const file = resolveLocalTextbook(book.location);
+  const stat = file ? await fs.promises.stat(file).catch(() => null) : null;
+  if (!file || !stat?.isFile()) return fail("Textbook PDF file not found on the server.", 404);
 
-  const fileBuffer = await fs.promises.readFile(resolvedPath);
-  const safeName = path.basename(textbook.fileName).replace(/"/g, "");
-
-  return new NextResponse(fileBuffer, {
-    status: 200,
+  // Streamed, so many students opening a large book does not fill the memory.
+  const body = Readable.toWeb(fs.createReadStream(file)) as ReadableStream;
+  const name = encodeURIComponent(path.basename(file));
+  return new NextResponse(body, {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${safeName}"`,
-      "Content-Length": String(fileBuffer.byteLength),
+      "Content-Disposition": `inline; filename*=UTF-8''${name}`,
+      "Content-Length": String(stat.size),
       "Cache-Control": "private, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

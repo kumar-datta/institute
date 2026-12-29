@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { requireApiRole, revokeUserSessions } from "@/lib/auth";
 import { normalizeLoginId } from "@/lib/id-generator";
 import { logAudit } from "@/lib/audit";
+import { parseBoard } from "@/lib/boards";
+import { isActiveMentor } from "@/lib/mentors";
 
 export async function PATCH(
   req: NextRequest,
@@ -32,6 +34,8 @@ export async function PATCH(
     rollNumber?: string;
     guardianName?: string;
     guardianPhone?: string;
+    board?: string;
+    mentorId?: string;
     status?: UserStatus;
   };
   try {
@@ -74,6 +78,21 @@ export async function PATCH(
     );
   }
 
+  const board = parseBoard(body.board ?? existing.studentProfile.board);
+  if (!board) {
+    return NextResponse.json({ error: "Choose CBSE or State Board." }, { status: 400 });
+  }
+
+  const mentorId =
+    body.mentorId === undefined ? existing.studentProfile.mentorId : body.mentorId || null;
+  if (
+    mentorId &&
+    mentorId !== existing.studentProfile.mentorId &&
+    !(await isActiveMentor(mentorId))
+  ) {
+    return NextResponse.json({ error: "Choose a mentor from the list." }, { status: 400 });
+  }
+
   const admissionNumber = body.admissionNumber?.trim()
     ? normalizeLoginId(body.admissionNumber)
     : null;
@@ -109,6 +128,8 @@ export async function PATCH(
         rollNumber: body.rollNumber?.trim() || null,
         guardianName: body.guardianName?.trim() || null,
         guardianPhone: body.guardianPhone?.trim() || null,
+        board,
+        mentorId,
       },
     });
   });

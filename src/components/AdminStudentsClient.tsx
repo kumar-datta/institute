@@ -10,6 +10,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { BOARD_LABEL, BOARDS } from "@/lib/boards";
 import { TempPasswordModal } from "./TempPasswordModal";
 
 interface OptionItem {
@@ -31,12 +32,15 @@ export interface StudentRow {
   rollNumber: string;
   guardianName: string;
   guardianPhone: string;
+  board: "CBSE" | "STATE";
+  mentorId: string;
 }
 
 interface AdminStudentsClientProps {
   initialStudents: StudentRow[];
   grades: OptionItem[];
   sections: OptionItem[];
+  mentors: OptionItem[];
   openAddInitially?: boolean;
 }
 
@@ -44,6 +48,7 @@ export function AdminStudentsClient({
   initialStudents,
   grades,
   sections,
+  mentors,
   openAddInitially = false,
 }: AdminStudentsClientProps) {
   const [students, setStudents] = useState<StudentRow[]>(initialStudents);
@@ -63,6 +68,8 @@ export function AdminStudentsClient({
   const [rollNumber, setRollNumber] = useState("");
   const [guardianName, setGuardianName] = useState("");
   const [guardianPhone, setGuardianPhone] = useState("");
+  const [board, setBoard] = useState<"CBSE" | "STATE">("STATE");
+  const [mentorId, setMentorId] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -92,6 +99,8 @@ export function AdminStudentsClient({
     setRollNumber("");
     setGuardianName("");
     setGuardianPhone("");
+    setBoard("STATE");
+    setMentorId("");
     setFormError(null);
     setFormOpen(true);
   }
@@ -106,6 +115,8 @@ export function AdminStudentsClient({
     setRollNumber(student.rollNumber);
     setGuardianName(student.guardianName);
     setGuardianPhone(student.guardianPhone);
+    setBoard(student.board);
+    setMentorId(student.mentorId);
     setFormError(null);
     setFormOpen(true);
   }
@@ -128,6 +139,8 @@ export function AdminStudentsClient({
             rollNumber,
             guardianName,
             guardianPhone,
+            board,
+            mentorId,
           }),
         });
         const data = await res.json();
@@ -150,6 +163,8 @@ export function AdminStudentsClient({
             rollNumber,
             guardianName,
             guardianPhone,
+            board,
+            mentorId,
           }),
         });
         const data = await res.json();
@@ -297,6 +312,7 @@ export function AdminStudentsClient({
               <th className="px-4 py-3">Admission No.</th>
               <th className="px-4 py-3">Class</th>
               <th className="px-4 py-3">Section</th>
+              <th className="px-4 py-3">Board</th>
               <th className="px-4 py-3">Roll No.</th>
               <th className="px-4 py-3">Guardian Contact</th>
               <th className="px-4 py-3">Status</th>
@@ -307,7 +323,7 @@ export function AdminStudentsClient({
             {filteredStudents.length === 0 ? (
               <tr>
                 <td
-                  colSpan={9}
+                  colSpan={10}
                   className="px-4 py-8 text-center text-sm text-slate-500"
                 >
                   No students found matching your criteria.
@@ -327,6 +343,9 @@ export function AdminStudentsClient({
                   </td>
                   <td className="px-4 py-3 text-slate-700">{s.gradeName}</td>
                   <td className="px-4 py-3 text-slate-700">{s.sectionName}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                    {BOARD_LABEL[s.board]}
+                  </td>
                   <td className="px-4 py-3 text-slate-600">
                     {s.rollNumber || "—"}
                   </td>
@@ -447,7 +466,7 @@ export function AdminStudentsClient({
                     disabled={Boolean(editingStudent)}
                     value={studentId}
                     onChange={(e) => setStudentId(e.target.value)}
-                    placeholder="e.g. STU-2026-0001"
+                    placeholder="e.g. BEC2603"
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
                   />
                 </div>
@@ -505,6 +524,47 @@ export function AdminStudentsClient({
                     {sections.map((s) => (
                       <option key={s.id} value={s.id}>
                         Section {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="student-board"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Board *
+                  </label>
+                  <select
+                    id="student-board"
+                    value={board}
+                    onChange={(e) => setBoard(e.target.value as "CBSE" | "STATE")}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    {BOARDS.map((b) => (
+                      <option key={b} value={b}>
+                        {BOARD_LABEL[b]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="student-mentor"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Mentor
+                  </label>
+                  <select
+                    id="student-mentor"
+                    value={mentorId}
+                    onChange={(e) => setMentorId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">No mentor</option>
+                    {mentors.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
                       </option>
                     ))}
                   </select>

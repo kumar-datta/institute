@@ -4,32 +4,25 @@ import {
   Award,
   BookOpen,
   ClipboardList,
-  ExternalLink,
   KeyRound,
+  Lock,
   Megaphone,
   User,
 } from "lucide-react";
-import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { BOARD_LABEL, BOARDS } from "@/lib/boards";
 
 const STUDENT_MODULES = [
   {
-    title: "My Textbooks & Library",
-    description: "Read assigned chapters and study guides.",
-    icon: BookOpen,
-    href: null as string | null,
-    badge: "Available in subjects above",
-  },
-  {
     title: "Practice Tests",
-    description: "AI-powered MCQs, Match the Following & Descriptive tests.",
+    description: "Multiple choice, matching and written tests for your lessons.",
     icon: ClipboardList,
     href: "/student/prepare",
-    badge: "Open RAG Practice",
+    badge: "Take a test",
   },
   {
     title: "My Results",
-    description: "Track scores, history, and AI performance reports.",
+    description: "See your scores, right answers and what to revise.",
     icon: Award,
     href: "/student/history",
     badge: "View History",
@@ -46,21 +39,6 @@ const STUDENT_MODULES = [
 export default async function StudentDashboardPage() {
   const user = await requireRole([Role.STUDENT]);
   const sp = user.studentProfile;
-  const subjects = sp?.grade?.subjects.map((gs) => gs.subject) ?? [];
-
-  const textbooks = sp?.gradeId
-    ? await prisma.textbook.findMany({
-        where: { gradeId: sp.gradeId },
-        orderBy: { createdAt: "asc" },
-      })
-    : [];
-
-  const textbooksBySubject = new Map<string, typeof textbooks>();
-  for (const tb of textbooks) {
-    const list = textbooksBySubject.get(tb.subjectId) ?? [];
-    list.push(tb);
-    textbooksBySubject.set(tb.subjectId, list);
-  }
 
   return (
     <div className="space-y-8">
@@ -98,7 +76,7 @@ export default async function StudentDashboardPage() {
           </Link>
         </div>
 
-        <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-4 text-sm">
+        <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-5 text-sm">
           <div>
             <span className="text-xs text-slate-500">Class</span>
             <div className="font-semibold text-slate-900">
@@ -109,6 +87,12 @@ export default async function StudentDashboardPage() {
             <span className="text-xs text-slate-500">Section</span>
             <div className="font-semibold text-slate-900">
               {sp?.section.name ?? "—"}
+            </div>
+          </div>
+          <div>
+            <span className="text-xs text-slate-500">Board</span>
+            <div className="font-semibold text-slate-900">
+              {sp ? BOARD_LABEL[sp.board] : "—"}
             </div>
           </div>
           <div>
@@ -126,60 +110,47 @@ export default async function StudentDashboardPage() {
         </div>
       </div>
 
-      {/* Subjects Grid with Standard-wise Textbooks */}
+      {/* Boards */}
       <div>
-        <h2 className="text-base font-bold text-slate-900">
-          My Subjects ({sp?.grade.name ?? "Class"})
-        </h2>
-        {subjects.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">
-            No subjects configured for your class yet.
-          </p>
-        ) : (
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 md:grid-cols-4">
-            {subjects.map((sub) => {
-              const subjectBooks = textbooksBySubject.get(sub.id) ?? [];
-              return (
+        <h2 className="text-base font-bold text-slate-900">Textbooks and lessons</h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {BOARDS.map((board) => {
+            const own = sp?.board === board;
+            const inner = (
+              <>
                 <div
-                  key={sub.id}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                    own ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-400"
+                  }`}
                 >
-                  <div>
-                    <div className="text-xs font-mono text-indigo-600">
-                      {sub.code || "SUB"}
-                    </div>
-                    <div className="mt-1 text-base font-bold text-slate-900">
-                      {sub.name}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-100">
-                    {subjectBooks.length > 0 ? (
-                      <div className="space-y-2">
-                        {subjectBooks.map((tb) => (
-                          <a
-                            key={tb.id}
-                            href={`/api/student/textbooks/${tb.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex w-full items-center justify-between gap-2 rounded-xl bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition"
-                          >
-                            <span className="truncate">Open Textbook (PDF)</span>
-                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                          </a>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-xs text-slate-400">
-                        Textbook coming soon
-                      </span>
-                    )}
-                  </div>
+                  {own ? <BookOpen className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
                 </div>
-              );
-            })}
-          </div>
-        )}
+                <h3 className="mt-4 text-lg font-bold text-slate-900">{BOARD_LABEL[board]}</h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  {own
+                    ? `Open your ${sp?.grade.name} subjects, books and lessons.`
+                    : `For ${BOARD_LABEL[board]} students.`}
+                </p>
+              </>
+            );
+            return own ? (
+              <Link
+                key={board}
+                href={`/student/board/${board.toLowerCase()}`}
+                className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-xs transition hover:border-indigo-400"
+              >
+                {inner}
+              </Link>
+            ) : (
+              <div
+                key={board}
+                className="rounded-2xl border border-slate-200 bg-slate-50 p-6"
+              >
+                {inner}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Phase 2 Module Cards */}

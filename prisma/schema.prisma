@@ -18,6 +18,19 @@ enum UserStatus {
   INACTIVE
 }
 
+enum Board {
+  CBSE
+  STATE
+}
+
+enum TeacherType {
+  HEADMASTER
+  IN_CHARGE
+  SUBJECT_TEACHER
+  MENTOR
+  OTHER
+}
+
 model User {
   id                  String     @id @default(cuid())
   loginId             String     @unique
@@ -39,91 +52,133 @@ model User {
   auditLogsAsActor  AuditLog[]      @relation("AuditActor")
   auditLogsAsTarget AuditLog[]      @relation("AuditTarget")
   assessments       Assessment[]
+  payments          Payment[]       @relation("PaymentStudent")
+  paymentsRecorded  Payment[]       @relation("PaymentRecorder")
+  feeDiscounts      FeeDiscount[]
+  announcements     Announcement[]
+  progressNotes     ProgressNote[]  @relation("NoteStudent")
+  notesWritten      ProgressNote[]  @relation("NoteAuthor")
 }
 
 model TeacherProfile {
-  id          String              @id @default(cuid())
-  userId      String              @unique
-  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  employeeId  String              @unique
-  phone       String?
-  designation String?
-  assignments TeacherAssignment[]
+  id                String              @id @default(cuid())
+  userId            String              @unique
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeId        String              @unique
+  phone             String?
+  designation       String?
+  type              TeacherType         @default(SUBJECT_TEACHER)
+  // The one class and section an in-charge teacher looks after.
+  inChargeGradeId   String?
+  inChargeGrade     Grade?              @relation(fields: [inChargeGradeId], references: [id])
+  inChargeSectionId String?
+  inChargeSection   Section?            @relation(fields: [inChargeSectionId], references: [id])
+  assignments       TeacherAssignment[]
+  mentees           StudentProfile[]
 }
 
 model StudentProfile {
-  id              String  @id @default(cuid())
-  userId          String  @unique
-  user            User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  studentId       String  @unique
-  admissionNumber String? @unique
+  id              String          @id @default(cuid())
+  userId          String          @unique
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentId       String          @unique
+  admissionNumber String?         @unique
   gradeId         String
-  grade           Grade   @relation(fields: [gradeId], references: [id])
+  grade           Grade           @relation(fields: [gradeId], references: [id])
   sectionId       String
-  section         Section @relation(fields: [sectionId], references: [id])
+  section         Section         @relation(fields: [sectionId], references: [id])
   rollNumber      String?
   guardianName    String?
   guardianPhone   String?
+  board           Board           @default(STATE)
+  mentorId        String?
+  mentor          TeacherProfile? @relation(fields: [mentorId], references: [id], onDelete: SetNull)
+
+  @@index([gradeId, sectionId])
+  @@index([mentorId])
 }
 
 model Grade {
-  id          String              @id @default(cuid())
-  level       Int                 @unique
-  name        String
-  isOffered   Boolean             @default(true)
-  students    StudentProfile[]
-  assignments TeacherAssignment[]
-  subjects    GradeSubject[]
-  textbooks   Textbook[]
-  lessons     Lesson[]
-  assessments Assessment[]
+  id            String              @id @default(cuid())
+  level         Int                 @unique
+  name          String
+  isOffered     Boolean             @default(true)
+  students      StudentProfile[]
+  assignments   TeacherAssignment[]
+  subjects      GradeSubject[]
+  textbooks     Textbook[]
+  lessons       Lesson[]
+  assessments   Assessment[]
+  bankQuestions BankQuestion[]
+  feePlans      FeePlan[]
+  announcements Announcement[]
+  inCharges     TeacherProfile[]
 }
 
 model Section {
-  id          String              @id @default(cuid())
-  name        String              @unique
-  students    StudentProfile[]
-  assignments TeacherAssignment[]
+  id            String              @id @default(cuid())
+  name          String              @unique
+  students      StudentProfile[]
+  assignments   TeacherAssignment[]
+  announcements Announcement[]
+  inCharges     TeacherProfile[]
 }
 
 model Subject {
-  id          String              @id @default(cuid())
-  name        String              @unique
-  code        String?             @unique
-  grades      GradeSubject[]
-  assignments TeacherAssignment[]
-  textbooks   Textbook[]
-  lessons     Lesson[]
-  assessments Assessment[]
+  id            String              @id @default(cuid())
+  name          String              @unique
+  code          String?             @unique
+  grades        GradeSubject[]
+  assignments   TeacherAssignment[]
+  textbooks     Textbook[]
+  lessons       Lesson[]
+  assessments   Assessment[]
+  bankQuestions BankQuestion[]
+}
+
+enum TextbookSource {
+  DRIVE
+  LOCAL
+  S3
 }
 
 model Textbook {
   id        String          @id @default(cuid())
+  board     Board           @default(STATE)
   title     String
-  fileName  String
+  source    TextbookSource  @default(LOCAL)
+  // LOCAL: file name inside /textbooks. DRIVE: share link. S3: object key.
+  // Only src/lib/textbook-source.ts interprets this value.
+  location  String          @map("fileName")
   gradeId   String
   subjectId String
   grade     Grade           @relation(fields: [gradeId], references: [id], onDelete: Cascade)
   subject   Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   chunks    TextbookChunk[]
+  lessons   Lesson[]
   createdAt DateTime        @default(now())
 
-  @@unique([gradeId, subjectId, fileName])
+  @@unique([board, gradeId, subjectId, location])
 }
 
 model Lesson {
-  id           String          @id @default(cuid())
-  gradeId      String
-  subjectId    String
-  lessonNumber Int
-  title        String
-  summary      String?
-  grade        Grade           @relation(fields: [gradeId], references: [id], onDelete: Cascade)
-  subject      Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  chunks       TextbookChunk[]
-  createdAt    DateTime        @default(now())
+  id            String          @id @default(cuid())
+  board         Board           @default(STATE)
+  gradeId       String
+  subjectId     String
+  // The book the lesson belongs to. Null means "no particular book".
+  textbookId    String?
+  textbook      Textbook?       @relation(fields: [textbookId], references: [id], onDelete: SetNull)
+  lessonNumber  Int
+  title         String
+  summary       String?
+  grade         Grade           @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  subject       Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  chunks        TextbookChunk[]
+  bankQuestions BankQuestion[]
+  createdAt     DateTime        @default(now())
 
-  @@unique([gradeId, subjectId, lessonNumber])
+  @@unique([board, gradeId, subjectId, textbookId, lessonNumber])
 }
 
 model TextbookChunk {
@@ -147,13 +202,60 @@ enum AssessmentCategory {
 }
 
 enum AssessmentStatus {
+  READY
   IN_PROGRESS
   SUBMITTED
   EXPIRED
 }
 
+enum SubmitReason {
+  STUDENT
+  TIME
+  TAB_SWITCH
+}
+
+enum MarkingStatus {
+  NOT_SUBMITTED
+  PENDING
+  MARKING
+  DONE
+}
+
+enum QuestionOrigin {
+  AI
+  SAMPLE
+}
+
+model BankQuestion {
+  id            String             @id @default(cuid())
+  board         Board
+  gradeId       String
+  grade         Grade              @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  subjectId     String
+  subject       Subject            @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  lessonId      String?
+  lesson        Lesson?            @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  category      AssessmentCategory
+  origin        QuestionOrigin     @default(AI)
+  // True when the AI had no lesson summary to work from.
+  generalLevel  Boolean            @default(false)
+  lessonTitle   String
+  topic         String
+  prompt        String
+  optionsJson   String?
+  answerKeyJson String
+  explanation   String
+  maxMarks      Float              @default(1)
+  // Stops the same question being saved twice.
+  contentHash   String             @unique
+  createdAt     DateTime           @default(now())
+
+  @@index([board, gradeId, subjectId, lessonId, category])
+}
+
 model Assessment {
   id               String               @id @default(cuid())
+  board            Board                @default(STATE)
   studentId        String
   student          User                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
   gradeId          String
@@ -166,10 +268,16 @@ model Assessment {
   category         AssessmentCategory
   questionCount    Int
   timeLimitSeconds Int
-  status           AssessmentStatus     @default(IN_PROGRESS)
-  startedAt        DateTime             @default(now())
-  expiresAt        DateTime
+  status           AssessmentStatus     @default(READY)
+  usesSample       Boolean              @default(false)
+  generalLevel     Boolean              @default(false)
+  // Set by the server when the student presses Start.
+  startedAt        DateTime?
+  expiresAt        DateTime?
   submittedAt      DateTime?
+  submitReason     SubmitReason?
+  markingStatus    MarkingStatus        @default(NOT_SUBMITTED)
+  markingStartedAt DateTime?
   totalScore       Float                @default(0)
   maxScore         Float                @default(0)
   percentage       Float                @default(0)
@@ -177,6 +285,9 @@ model Assessment {
   aiReportJson     String?
   questions        AssessmentQuestion[]
   createdAt        DateTime             @default(now())
+
+  @@index([studentId, createdAt])
+  @@index([status, expiresAt])
 }
 
 model AssessmentQuestion {
@@ -196,16 +307,19 @@ model AssessmentQuestion {
   marksAwarded      Float      @default(0)
   maxMarks          Float      @default(1)
   aiFeedbackJson    String?
+
+  @@index([assessmentId])
 }
 
 model GradeSubject {
   id        String  @id @default(cuid())
+  board     Board   @default(STATE)
   gradeId   String
   subjectId String
   grade     Grade   @relation(fields: [gradeId], references: [id], onDelete: Cascade)
   subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
 
-  @@unique([gradeId, subjectId])
+  @@unique([board, gradeId, subjectId])
 }
 
 model TeacherAssignment {
@@ -248,4 +362,102 @@ model SiteContent {
   section   String   @unique
   data      String
   updatedAt DateTime @updatedAt
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK
+  CHEQUE
+}
+
+model FeePlan {
+  id           String   @id @default(cuid())
+  gradeId      String
+  grade        Grade    @relation(fields: [gradeId], references: [id])
+  academicYear String
+  amountPaise  Int
+  isDemo       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([gradeId, academicYear])
+}
+
+model FeeDiscount {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYear String
+  amountPaise  Int
+  reason       String?
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, academicYear])
+}
+
+// Payments are never edited or deleted. A mistake is corrected by a second
+// entry with a negative amount that points at the original.
+model Payment {
+  id           String        @id @default(cuid())
+  receiptNo    String        @unique
+  studentId    String
+  student      User          @relation("PaymentStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  academicYear String
+  amountPaise  Int
+  method       PaymentMethod
+  paidOn       DateTime
+  note         String?
+  recordedById String
+  recordedBy   User          @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  reversesId   String?       @unique
+  reverses     Payment?      @relation("PaymentReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy   Payment?      @relation("PaymentReversal")
+  // Sent by the form, so pressing Save twice records one payment.
+  requestId    String?       @unique
+  createdAt    DateTime      @default(now())
+
+  @@index([paidOn])
+  @@index([studentId, academicYear])
+}
+
+model Counter {
+  key   String @id
+  value Int    @default(0)
+}
+
+enum Audience {
+  EVERYONE
+  STUDENTS
+  TEACHERS
+}
+
+// No class means the whole institute.
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  audience  Audience @default(EVERYONE)
+  gradeId   String?
+  grade     Grade?   @relation(fields: [gradeId], references: [id])
+  sectionId String?
+  section   Section? @relation(fields: [sectionId], references: [id])
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  isDemo    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model ProgressNote {
+  id        String   @id @default(cuid())
+  studentId String
+  student   User     @relation("NoteStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation("NoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([studentId])
 }

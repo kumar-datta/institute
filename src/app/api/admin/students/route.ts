@@ -8,6 +8,8 @@ import {
 } from "@/lib/auth";
 import { generateStudentId, normalizeLoginId } from "@/lib/id-generator";
 import { logAudit } from "@/lib/audit";
+import { parseBoard } from "@/lib/boards";
+import { isActiveMentor } from "@/lib/mentors";
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiRole([Role.ADMIN]);
@@ -77,6 +79,8 @@ export async function GET(req: NextRequest) {
       rollNumber: s.studentProfile?.rollNumber ?? "",
       guardianName: s.studentProfile?.guardianName ?? "",
       guardianPhone: s.studentProfile?.guardianPhone ?? "",
+      board: s.studentProfile?.board ?? "STATE",
+      mentorId: s.studentProfile?.mentorId ?? "",
     })),
   });
 }
@@ -96,6 +100,8 @@ export async function POST(req: NextRequest) {
     rollNumber?: string;
     guardianName?: string;
     guardianPhone?: string;
+    board?: string;
+    mentorId?: string;
   };
   try {
     body = await req.json();
@@ -109,6 +115,16 @@ export async function POST(req: NextRequest) {
       { error: "Full name, class, and section are required." },
       { status: 400 }
     );
+  }
+
+  const board = parseBoard(body.board ?? "STATE");
+  if (!board) {
+    return NextResponse.json({ error: "Choose CBSE or State Board." }, { status: 400 });
+  }
+
+  const mentorId = body.mentorId || null;
+  if (mentorId && !(await isActiveMentor(mentorId))) {
+    return NextResponse.json({ error: "Choose a mentor from the list." }, { status: 400 });
   }
 
   const studentId = body.studentId?.trim()
@@ -163,6 +179,8 @@ export async function POST(req: NextRequest) {
           rollNumber: body.rollNumber?.trim() || null,
           guardianName: body.guardianName?.trim() || null,
           guardianPhone: body.guardianPhone?.trim() || null,
+          board,
+          mentorId,
         },
       },
     },

@@ -134,6 +134,7 @@ export async function getCurrentUser() {
                 include: {
                   subjects: {
                     include: { subject: true },
+                    orderBy: { subject: { name: "asc" } },
                   },
                 },
               },
@@ -214,6 +215,13 @@ export async function requireApiRole(allowedRoles: Role[]) {
   }
   if (!allowedRoles.includes(user.role)) {
     return { error: "Forbidden", status: 403 as const, user: null };
+  }
+  if (user.mustChangePassword) {
+    return {
+      error: "Please change your temporary password first.",
+      status: 403 as const,
+      user: null,
+    };
   }
   return { error: null, status: 200 as const, user };
 }
