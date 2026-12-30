@@ -195,7 +195,7 @@ export function ReminderPanel({
                         <button
                           type="button"
                           disabled
-                          className="whitespace-nowrap text-xs font-semibold text-slate-400"
+                          className="whitespace-nowrap text-xs font-semibold text-slate-500"
                         >
                           Send on WhatsApp
                         </button>

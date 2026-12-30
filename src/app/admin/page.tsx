@@ -365,7 +365,7 @@ export default async function AdminDashboardPage({
                     <span className="font-semibold text-slate-800">
                       {log.action.replaceAll("_", " ")}
                     </span>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-slate-500">
                       {formatDateTime(log.createdAt)}
                     </span>
                   </div>
