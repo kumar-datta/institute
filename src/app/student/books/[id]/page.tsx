@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Role } from "@prisma/client";
 import { ExternalLink } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { recordView } from "@/lib/activity";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { studentContentWhere } from "@/lib/student-content";
@@ -19,6 +20,7 @@ export default async function StudentBookPage({
 
   const book = await prisma.textbook.findFirst({ where: { ...where, id } });
   if (!book) notFound();
+  await recordView("OPEN_BOOK", user.id, { id: book.id, title: book.title });
   const view = getTextbookView(book);
 
   return (

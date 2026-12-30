@@ -1,5 +1,14 @@
+import type { SubmitReason } from "@prisma/client";
 import { prisma } from "./db";
 import { visibleResults, visibleStudents, Viewer } from "./teacher-scope";
+
+/** How a test ended, in the office's words. */
+export const SUBMIT_REASON: Record<SubmitReason, string> = {
+  STUDENT: "Submitted",
+  TIME: "Time ran out",
+  TAB_SWITCH: "Left the page",
+  EXIT_FULLSCREEN: "Left full screen",
+};
 
 const MARKED = { markingStatus: "DONE" as const };
 

@@ -10,6 +10,8 @@ export async function register() {
   const { sendMonthlyReminders } = await import("./lib/reminders");
   const { emailSetup } = await import("./lib/notifications");
   const { queueReminderEmails, sendQueuedEmails } = await import("./lib/reminder-email");
+  const { markRecordingStarted } = await import("./lib/activity");
+  await markRecordingStarted().catch((err) => console.error("Activity records failed:", err));
   const run = async () => {
     try {
       const count = await sendMonthlyReminders();

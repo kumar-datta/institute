@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { TestResult } from "@/components/test/TestResult";
 import { TestRules } from "@/components/test/TestRules";
 import { TestRunner } from "@/components/test/TestRunner";
+import { recordView } from "@/lib/activity";
 import { closeExpiredTests } from "@/lib/assessments";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -67,5 +68,11 @@ export default async function StudentTestPage({
     );
   }
 
+  if (test.markingStatus === "DONE") {
+    await recordView("VIEW_RESULT", user.id, {
+      id: test.id,
+      title: `${test.subject.name}, ${test.lessonLabel}`,
+    });
+  }
   return <TestResult test={test} heading={heading} />;
 }

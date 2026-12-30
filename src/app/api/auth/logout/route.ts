@@ -8,12 +8,13 @@ export async function POST(req: NextRequest) {
     req.headers.get("x-real-ip") ||
     "unknown";
 
-  const userId = await revokeCurrentSession();
-  if (userId) {
+  const session = await revokeCurrentSession();
+  if (session) {
     await logAudit({
       action: "LOGOUT",
-      actorId: userId,
-      targetId: userId,
+      actorId: session.userId,
+      targetId: session.userId,
+      metadata: { session: session.id },
       ipAddress,
     });
   }

@@ -2,16 +2,13 @@ import { notFound } from "next/navigation";
 import { closeExpiredTests } from "@/lib/assessments";
 import { BOARD_LABEL } from "@/lib/boards";
 import { prisma } from "@/lib/db";
-import { studentProgress } from "@/lib/results";
+import { studentProgress, SUBMIT_REASON } from "@/lib/results";
 import { canReadNotes, canWriteNotes, Viewer } from "@/lib/teacher-scope";
 import { formatDate } from "@/lib/time";
 import { NoteForm } from "./NoteForm";
 import { CATEGORY_LABEL } from "./test/TestHeading";
-import { ScoreTrend } from "./ui/Charts";
+import { TestTrend } from "./TestTrend";
 import { PageHeader } from "./ui/PageHeader";
-
-const REASON = { STUDENT: "Submitted", TIME: "Time ran out", TAB_SWITCH: "Left the page", EXIT_FULLSCREEN: "Left full screen" } as const;
-const TREND_TESTS = 20;
 
 export async function StudentProgressPage({
   viewer,
@@ -43,7 +40,6 @@ export async function StudentProgressPage({
       average: Math.round(own.reduce((sum, t) => sum + t.percentage, 0) / own.length),
     };
   });
-  const trend = marked.slice(0, TREND_TESTS).reverse();
 
   return (
     <div className="space-y-6">
@@ -69,22 +65,7 @@ export async function StudentProgressPage({
         </div>
       )}
 
-      {trend.length >= 2 && (
-        <section className="rounded-panel border border-slate-300 bg-white p-6">
-          <h2 className="mb-5 text-lg font-semibold text-navy-800">
-            Scores in the last {trend.length} tests
-          </h2>
-          <ScoreTrend
-            title={`${student.name}'s test scores over time`}
-            points={trend.map((t) => ({
-              label: formatDate(t.submittedAt!).replace(/ \d{4}$/, ""),
-              detail: `${t.subject.name}, ${formatDate(t.submittedAt!)}`,
-              value: t.percentage,
-              display: `${t.percentage}%`,
-            }))}
-          />
-        </section>
-      )}
+      <TestTrend studentName={student.name} marked={marked} />
 
       <section className="overflow-x-auto rounded-panel border border-slate-300 bg-white">
         <table className="min-w-full text-left text-sm">
@@ -114,7 +95,7 @@ export async function StudentProgressPage({
                 <td className="px-4 py-3 font-semibold text-slate-900">{t.subject.name}</td>
                 <td className="px-4 py-3">{t.lessonLabel}</td>
                 <td className="px-4 py-3">{CATEGORY_LABEL[t.category]}</td>
-                <td className="px-4 py-3">{t.submitReason ? REASON[t.submitReason] : "—"}</td>
+                <td className="px-4 py-3">{t.submitReason ? SUBMIT_REASON[t.submitReason] : "—"}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">
                   {t.markingStatus === "DONE" ? `${t.percentage}%` : "Marking pending"}
                 </td>

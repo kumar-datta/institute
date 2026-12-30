@@ -127,12 +127,12 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  await createSession(user.id);
+  const session = await createSession(user.id);
   await logAudit({
     action: "LOGIN_SUCCESS",
     actorId: user.id,
     targetId: user.id,
-    metadata: { role: user.role },
+    metadata: { role: user.role, session },
     ipAddress,
   });
 
