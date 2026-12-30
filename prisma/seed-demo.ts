@@ -13,12 +13,16 @@ import bcrypt from "bcryptjs";
 import { buildReport, percentageOf, performanceLevel } from "../src/lib/marking";
 import { academicYear, addDays, monthKey, startOfDay, startOfMonth } from "../src/lib/time";
 import { addMissingCharges } from "../src/lib/tuition";
+import { addMonths, chargeFor, MonthAmount, sumPaise } from "../src/lib/tuition-math";
+import { subjectCodes } from "./curriculum";
 import { DEMO_QUESTIONS, DEMO_STUDENT_NAMES, DEMO_TUITION_STUDENTS } from "./demo-data";
 
 const prisma = new PrismaClient();
 const PASSWORD_FILE = path.join(__dirname, "local.db-demo-login.txt");
 const HOUR = 60 * 60 * 1000;
 const DEMO_USER = { loginId: { startsWith: "DEMO-" } };
+/** Place in the list of tuition students, from 0. */
+const PAID_AHEAD = 2;
 const LEVELS = [5, 6, 7, 8];
 const YEARLY_FEE_RUPEES: Record<number, number> = { 5: 18000, 6: 20000, 7: 22000, 8: 24000 };
 
@@ -108,7 +112,7 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
   const subjects = await tx.subject.findMany({
     where: { code: { in: Object.keys(DEMO_QUESTIONS) } },
   });
-  const science = subjects.find((s) => s.code === "SCI")!;
+  const subjectOf = new Map(subjects.map((s) => [s.code, s]));
   const class8 = gradeOf.get(8)!;
   const class7 = gradeOf.get(7)!;
 
@@ -140,16 +144,20 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
   await addTeacher("DEMO-SUBJECT", "Science Teacher Sample", "SUBJECT_TEACHER", {
     assignments: {
       create: [
-        [class8.id, sectionA.id],
-        [class8.id, sectionB.id],
-        [class7.id, sectionA.id],
-      ].map(([gradeId, sectionId]) => ({ gradeId, sectionId, subjectId: science.id })),
+        [class8.id, sectionA.id, "BIO"],
+        [class8.id, sectionB.id, "BIO"],
+        [class7.id, sectionA.id, "SCI"],
+      ].map(([gradeId, sectionId, code]) => ({
+        gradeId,
+        sectionId,
+        subjectId: subjectOf.get(code)!.id,
+      })),
     },
   });
   const mentor = await addTeacher("DEMO-MENTOR", "Mentor Sample", "MENTOR");
   await addTeacher("DEMO-STAFF", "Office Staff Sample", "OTHER");
 
-  // Students: six in each class, half on each board
+  // Students: six in each class
   const students = [];
   for (const [i, name] of DEMO_STUDENT_NAMES.entries()) {
     const level = LEVELS[LEVELS.length - 1 - Math.floor(i / 6)];
@@ -167,7 +175,6 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
             studentId: loginId,
             gradeId: grade.id,
             sectionId: i % 6 < 4 ? sectionA.id : sectionB.id,
-            board: i % 2 === 0 ? "STATE" : "CBSE",
             rollNumber: String((i % 6) + 1),
             mentorId: i % 3 === 0 ? mentor.teacherProfile!.id : null,
           },
@@ -208,14 +215,15 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
   // Payments: up to one instalment of a tenth of the fee each month
   const methods: PaymentMethod[] = ["CASH", "UPI", "BANK", "CHEQUE"];
   let receipt = 0;
-  const pay = (studentId: string, amountPaise: number, paidOn: Date, method: PaymentMethod, note?: string, tuitionPaise = 0) =>
+  const pay = (studentId: string, amountPaise: number, paidOn: Date, method: PaymentMethod, note?: string, months: MonthAmount[] = []) =>
     tx.payment.create({
       data: {
         receiptNo: `DEMO/${academicYear(paidOn)}/${String(++receipt).padStart(4, "0")}`,
         studentId,
         academicYear: academicYear(paidOn),
         amountPaise,
-        tuitionPaise,
+        tuitionPaise: sumPaise(months),
+        tuitionMonths: months.length > 0 ? JSON.stringify(months) : null,
         method,
         paidOn,
         note: note ?? "Sample payment",
@@ -252,12 +260,13 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
   await tx.payment.update({ where: { id: reversal.id }, data: { reversesId: wrong.id } });
 
   // An online payment keeps its own record next to the receipt.
-  const payOnline = async (studentId: string, amountPaise: number, paidOn: Date, tuitionPaise = 0) => {
-    const { id } = await pay(studentId, amountPaise, paidOn, "ONLINE_DEMO", undefined, tuitionPaise);
+  const payOnline = async (studentId: string, amountPaise: number, paidOn: Date, months: MonthAmount[] = []) => {
+    const { id } = await pay(studentId, amountPaise, paidOn, "ONLINE_DEMO", undefined, months);
     await tx.onlinePayment.create({
       data: {
         studentId,
         amountPaise,
+        paidThrough: months.length > 1 ? months.at(-1)!.month : null,
         gateway: "DEMO",
         status: "SUCCEEDED",
         requestId: `demo-${id}`,
@@ -287,7 +296,6 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
             studentId: loginId,
             gradeId: gradeOf.get(t.level)!.id,
             sectionId: sectionA.id,
-            board: i % 2 === 0 ? "STATE" : "CBSE",
             rollNumber: String(20 + i),
             courseType: "TUITION",
             joinedOn,
@@ -307,17 +315,29 @@ async function seedDemo(tx: Tx, passwordHash: string): Promise<string[]> {
       const paidOn = new Date(
         Math.min(startOfMonth(now, c - charges.length + 2).getTime() + 35 * HOUR, now.getTime())
       );
-      if ((c + i) % 2 === 0) await payOnline(id, charge.amountPaise, paidOn, charge.amountPaise);
-      else await pay(id, charge.amountPaise, paidOn, "CASH", undefined, charge.amountPaise);
+      const month = [{ month: charge.month, paise: charge.amountPaise }];
+      if ((c + i) % 2 === 0) await payOnline(id, charge.amountPaise, paidOn, month);
+      else await pay(id, charge.amountPaise, paidOn, "CASH", undefined, month);
+    }
+    // One student has paid the latest month and two more ahead.
+    if (i === PAID_AHEAD) {
+      const latest = charges.at(-1)!;
+      const ahead = [1, 2].map((n) =>
+        chargeFor(addMonths(latest.month, n), "", latest.feePaise)
+      );
+      await tx.tuitionCharge.createMany({ data: ahead.map((c) => ({ studentId: id, ...c })) });
+      const months = [latest, ...ahead].map((c) => ({ month: c.month, paise: c.amountPaise }));
+      await payOnline(id, sumPaise(months), now, months);
     }
   }
 
   // Past tests. Every sixth student finds them hard.
   for (const { user, grade, board, i } of students) {
     const ability = i % 6 === 4 ? 0.3 : 0.55 + random() * 0.4;
+    const own = subjectCodes(grade.level).map((code) => subjectOf.get(code)!);
     const count = i === 0 ? 9 : 4 + Math.floor(random() * 3);
     for (let t = 0; t < count; t++) {
-      const subject = subjects[(i + t) % subjects.length];
+      const subject = own[(i + t) % own.length];
       const daysAgo = Math.round(((count - t) * 100) / count) - Math.floor(random() * 6);
       const startedAt = new Date(addDays(today, -Math.max(daysAgo, 1)).getTime() + 17 * HOUR);
       const reason = random() < 0.08 ? "TAB_SWITCH" : random() < 0.08 ? "TIME" : "STUDENT";
@@ -442,7 +462,7 @@ async function main() {
       `Sample accounts. All of them use this password.\nPassword: ${password}\n\n` +
         "Teachers: DEMO-HEAD, DEMO-INCHARGE, DEMO-SUBJECT, DEMO-MENTOR, DEMO-STAFF\n" +
         "Students: DEMO-S01 to S06 (Class 8), S07 to S12 (Class 7), S13 to S18 (Class 6), S19 to S24 (Class 5)\n" +
-        "Odd numbers are State Board, even numbers are CBSE.\n",
+        "Tuition students: DEMO-T01 to T04. T03 has paid 2 months ahead.\n",
       { mode: 0o600 }
     );
     console.log(`Sample data added. The login details are in ${PASSWORD_FILE}`);

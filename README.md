@@ -14,7 +14,7 @@ You need Node.js 20 or newer.
 
 If you change `prisma/schema.prisma`, copy the database file somewhere safe before running `npx prisma db push` again.
 
-To move a database from before the two boards were added, run `npx tsx prisma/upgrade-boards.ts` after `npx prisma db push`.
+To move an older database, back it up and run `npx prisma db push`. Then run `npx tsx prisma/upgrade-boards.ts` if it is from before the two boards were added, and `npx tsx prisma/upgrade-classes.ts` if it is from before Classes 9 and 10 and the two science subjects were added.
 
 ## Settings in `.env`
 
@@ -62,6 +62,16 @@ The admin sets each class's fees on the dashboard. Teachers cannot see or change
 
 Each month's tuition charge is saved once. Changing a fee later affects only months not charged yet. Unpaid months carry over to the next school year. A student who is made inactive gets no more charges. If they return, charges start again from that month.
 
+### Paying tuition ahead
+
+A tuition student can pay what is due now and up to 4 months after this one, online or at the office. The server works out each month and the total. If the joining date is in a later month, the 4 months start there.
+
+- The months are charged when the payment succeeds, at that day's fee. A later fee change does not touch them, also after April.
+- With no months ahead chosen, part of the amount due can still be paid. Months ahead are always paid in full.
+- Months ahead are not counted as dues, and the money counts on the day it was received. The receipt lists the months.
+- Reversing a payment takes off the later months it no longer pays.
+- If the student is made inactive or moves to full-time, the later months are taken off and the money stays as advance credit. The admin is told first. The credit pays tuition if the student comes back to it, at the fee of that time. Inactive students with credit are listed on the Fees page.
+
 The office records cash, UPI, bank and cheque payments. Students can also pay online from their fees page. For now this opens a demo page where no money moves. To connect a real service such as Razorpay, add it in `src/lib/payment-gateway.ts`.
 
 Each student with a balance gets one reminder a month, on their home page in the app. Reminders are made when the site starts, every hour while it runs, and when the student opens their home page.
@@ -76,12 +86,22 @@ The Reminders list under Fees shows the state of each.
 
 To add a paid SMS or WhatsApp service, start in `src/lib/notifications.ts`.
 
+## Signing in
+
+Everyone signs in with an ID and a password. A student's class comes from their record, so the sign-in page does not ask for it. Five wrong passwords in a row lock the account for 15 minutes.
+
+## Classes and boards
+
+The school runs Classes 1 to 10, each with Telugu, English, Hindi, Maths, Science and Social on both boards. In Classes 8 to 10, Physical Science and Biology take the place of Science. A class with no fee shows "Fee not set": its students can be added, but nothing is due and no reminder is made until the admin sets the fee. A tuition student is then charged for every month since joining.
+
+A student has a class but no board. Every student can open the CBSE and State Board books, lessons and tests of their class. Each test result keeps its board, and averages count both. The old `board` column of the student table is not used.
+
 ## Textbooks
 
 Add books under Books and Lessons in the admin area. There are three kinds:
 
 - **Google Drive**: share the file as "Anyone with the link", then paste its link.
-- **This server**: put the PDF in the `textbooks` folder and enter its file name. Only students of that class and board can open it.
+- **This server**: put the PDF in the `textbooks` folder and enter its file name. Only students of that class can open it.
 - **Amazon S3**: not connected yet.
 
 ### Moving from Drive to S3

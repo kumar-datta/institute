@@ -60,6 +60,20 @@ export const DEMO_QUESTIONS: Record<string, Question[]> = {
     ["Solar system", "Which planet is closest to the Sun?", ["Venus", "Earth", "Mars", "Mercury"], "D", "Mercury is the closest planet to the Sun."],
     ["Magnets", "Which of these is attracted by a magnet?", ["Wood", "Iron nail", "Plastic", "Glass"], "B", "Iron is a magnetic material. Wood, plastic and glass are not."],
   ],
+  PHY: [
+    ["Force", "What is a push or a pull on an object called?", ["Force", "Heat", "Light", "Sound"], "A", "A force is a push or a pull."],
+    ["Friction", "Which surface gives the least friction?", ["Sandpaper", "Rough cement", "Smooth ice", "Grass"], "C", "Smooth surfaces give less friction than rough ones."],
+    ["States of matter", "What is it called when a liquid changes into a gas at its surface?", ["Melting", "Evaporation", "Freezing", "Condensation"], "B", "Evaporation is the change from liquid to gas at the surface."],
+    ["Metals", "Which of these is a good conductor of electricity?", ["Rubber", "Wood", "Glass", "Copper"], "D", "Copper is a metal and lets electricity pass easily."],
+    ["Sound", "Sound cannot travel through which of these?", ["Water", "Vacuum", "Air", "Steel"], "B", "Sound needs a material to travel through, and a vacuum has none."],
+  ],
+  BIO: [
+    ["Plants", "Which gas do plants take in to make food in sunlight?", ["Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"], "C", "Plants use carbon dioxide and water to make food by photosynthesis."],
+    ["Human body", "Which organ pumps blood around the body?", ["Heart", "Lungs", "Stomach", "Kidney"], "A", "The heart pumps blood through the blood vessels."],
+    ["Cells", "What is the basic unit of life?", ["Tissue", "Cell", "Organ", "Atom"], "B", "Every living thing is made of cells."],
+    ["Microorganisms", "Which microorganism helps turn milk into curd?", ["Virus", "Algae", "Amoeba", "Lactobacillus"], "D", "Lactobacillus bacteria turn milk into curd."],
+    ["Food chain", "Which of these makes its own food?", ["Grass", "Deer", "Tiger", "Mushroom"], "A", "Green plants such as grass make their own food."],
+  ],
   SOC: [
     ["Geography", "What is the capital of India?", ["New Delhi", "Mumbai", "Chennai", "Kolkata"], "A", "New Delhi is the capital of India."],
     ["Geography", "Which is the largest ocean?", ["Atlantic Ocean", "Indian Ocean", "Pacific Ocean", "Arctic Ocean"], "C", "The Pacific Ocean is the largest and deepest."],
