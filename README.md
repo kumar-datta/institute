@@ -4,7 +4,7 @@ A school portal with three sign-ins: the admin (head), teachers and students. It
 
 ## Set up
 
-You need Node.js 20 or newer.
+You need Node.js 22 or newer.
 
 1. Install the packages: `npm install`
 2. Create a file named `.env` in this folder with the settings below.
@@ -34,6 +34,8 @@ To move an older database, back it up and run `npx prisma db push`. Then run `np
 | `EMAIL_MODE` | No | `test` (default) or `live`. Live sends to the address saved for each student |
 | `EMAIL_FROM` | No | Sender address. Default: `SMTP_USER` |
 | `SMTP_HOST`, `SMTP_PORT` | No | Default: `smtp.gmail.com` and `465` |
+| `PASSKEY_ORIGIN` | On a real site | The exact address of the site, such as `https://school.example`. Default: `http://localhost:3000` |
+| `PASSKEY_RP_ID` | No | The domain that passkeys belong to. Default: the domain in `PASSKEY_ORIGIN` |
 | `SEED_ADMIN_PASSWORD` | No | First admin password. A random one is made if it is not set |
 
 Never commit `.env`. Restart the site after changing it.
@@ -53,14 +55,50 @@ AI questions can still be wrong. Lesson summaries help a lot, so add them for ea
 
 Sample accounts have login IDs that start with `DEMO-`. Their password is in `prisma/local.db-demo-login.txt`, which git ignores. Real records are never changed. Run `demo:clear` before real use.
 
+## Identity check for fee changes
+
+Knowing the admin password is not enough to change a fee. Each saved change to a class fee, a student's own monthly fee or a discount needs a fresh check on the admin's device, with a passkey. On Windows this is Windows Hello: face, fingerprint or PIN. The device does the check. The site stores only a public key, never a picture or a fingerprint. Recording payments, choosing terms and all other work need no check.
+
+To set it up:
+
+1. On the computer that runs the site, open this folder in PowerShell and run `npm run admin:passkey-code`. It prints a code that works once, for a short time.
+2. Sign in as the admin and open **Identity Check** in the menu.
+3. Enter the code and a name for the device, press **Set up this device**, and follow Windows.
+
+Until then, fee amounts are read-only. Each check covers one exact change and lasts 2 minutes. The audit log keeps devices added or removed and every check that passed or failed.
+
+If the device is lost, make a new code the same way, add another device, and remove the old one. Whoever can run commands on the server can make a code, so protect that computer.
+
+Passkeys belong to one web address. After moving from localhost to a real domain, set `PASSKEY_ORIGIN`, serve the site over HTTPS, and set up each device again.
+
 ## Fees
 
 The admin sets each class's fees on the dashboard. Teachers cannot see or change them.
 
-- **Full-time**: one yearly fee, the same whatever the joining date. A student can have a discount.
-- **Tuition (part-time)**: a monthly fee for the class, or a different one for one student. The joining month is charged for the days left, counting 30 days in a month: fee x (30 - joining day) / 30, to the nearest rupee. Joining on the 1st pays the full month. Joining on the 30th or 31st pays nothing for that month.
+- **Full-time**: one yearly fee, the same whatever the joining date. A student can have a discount, and can pay in terms.
+- **Tuition (part-time)**: a monthly fee for the class, or a different one for one student. The joining month is charged for the days left, counting 30 days in a month: fee x (30 - joining day) / 30, to the nearest rupee. A student can have a discount on each month. Joining on the 1st pays the full month. Joining on the 30th or 31st pays nothing for that month.
 
 Each month's tuition charge is saved once. Changing a fee later affects only months not charged yet. Unpaid months carry over to the next school year. A student who is made inactive gets no more charges. If they return, charges start again from that month.
+
+### Terms for the yearly fee
+
+The admin can split a full-time student's yearly fee into 1 to 10 terms over 10 or 12 months, in the student's form or with **Terms** on the Fees and profile pages.
+
+- The fee after discount is split into whole rupees. What does not divide goes on the first term.
+- Terms are due on the 10th of evenly spaced months from April, or from the joining month. ₹24,000 in 4 terms over 10 months is ₹6,000 on 10 April, June, September and November. The admin can change the dates inside the school year.
+- Payments fill the oldest term first. A term can be paid in part, and later terms can be paid early.
+- "Due now" counts only terms whose date has come. The rest of the year is shown separately.
+- A new fee or discount changes only terms not paid yet. Money paid beyond the new fee is shown as credit.
+- Terms are for one school year. Set them again each April.
+
+### Discounts
+
+**Add discount** is on the Fees and profile pages. It needs a reason and the identity check.
+
+- **Full-time**: rupees off this year's fee.
+- **Tuition**: rupees or a percentage off each month, from a chosen month, with or without a last month. The discount comes off first, then the days of the joining month are counted. Months already charged or paid do not change. A new student's current month is charged when they are added, so the discount starts from the month after.
+
+Changing a student's class, course or joining date also changes what they owe. The admin sees and confirms the effect, and it is not asked for with the identity check unless their own monthly fee changes.
 
 ### Paying tuition ahead
 
@@ -74,7 +112,7 @@ A tuition student can pay what is due now and up to 4 months after this one, onl
 
 The office records cash, UPI, bank and cheque payments. Students can also pay online from their fees page. For now this opens a demo page where no money moves. To connect a real service such as Razorpay, add it in `src/lib/payment-gateway.ts`.
 
-Each student with a balance gets one reminder a month, on their home page in the app. Reminders are made when the site starts, every hour while it runs, and when the student opens their home page.
+Each student with something to pay this month gets one reminder a month, on their home page in the app. It names what is due, such as "Term 2 of 4: ₹6,000 due 10 June 2026", and anything overdue. Nothing is sent in a month when nothing is due. Reminders are made when the site starts, every hour while it runs, and when the student opens their home page.
 
 ### Email, WhatsApp and SMS
 
@@ -98,7 +136,7 @@ A student has a class but no board. Every student can open the CBSE and State Bo
 
 ## Textbooks
 
-Add books under Books and Lessons in the admin area. There are three kinds:
+Subject teachers add books and lessons under Books and Lessons in their own portal, for the classes and subjects they are assigned, on both boards. The admin has no such page. A class needs a subject teacher before its books can change. There are three kinds of book:
 
 - **Google Drive**: share the file as "Anyone with the link", then paste its link.
 - **This server**: put the PDF in the `textbooks` folder and enter its file name. Only students of that class can open it.
@@ -114,10 +152,23 @@ The database keeps a kind (`source`) and a place (`location`) for each book, so 
 4. In `src/components/ContentManagerClient.tsx`, switch on the Amazon S3 choice.
 5. Change each book's kind to S3 and its place to the file's name in the bucket.
 
+## Student profiles
+
+In the admin portal, a student's name opens their profile: details, fees, sign-ins, tests with answers and feedback, and a timeline of what they did. Only the admin can open it.
+
+The timeline records signing in and out, password changes, books opened, tests, results viewed and payments. It never holds answers or passwords. Books and results are recorded from the first start of this version. The page shows the date. If a student left without pressing Sign out, it says "No sign-out recorded".
+
+## Speaking written answers
+
+Written tests have a microphone button beside each answer. It uses the browser's own speech recognition, in Telugu, Hindi or English. The site does not record, store or upload sound, but the browser may send it to its own provider. Chrome uses Google. Where the browser has no speech recognition, students type.
+
+Students allow the microphone on the rules page, before Start. It cannot be allowed during a test, because leaving the page ends the test. On a real domain the microphone needs HTTPS.
+
 ## Before going live
 
 - Move from SQLite to a database server such as PostgreSQL, with daily backups.
-- Serve the site over HTTPS, behind a proxy that sets the visitor's address itself. The login limit relies on it.
+- Serve the site over HTTPS, set `PASSKEY_ORIGIN`, and set up the admin's devices again.
+- Run the site behind a proxy that sets the visitor's address itself. The login limit relies on it.
 - Full screen, watching for tab switches and blocking copying discourage cheating but cannot prevent it.
 - Online fee payment is a demo. Connect a real service and leave `DEMO_PAYMENTS` unset.
 
