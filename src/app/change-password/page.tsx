@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser, getDashboardPathForRole } from "@/lib/auth";
-import { PublicPage } from "@/components/site/PublicPage";
 import { ChangePasswordForm } from "@/components/ChangePasswordForm";
+import { Portal } from "@/components/Portal";
+import { PublicPage } from "@/components/site/PublicPage";
 
 export default async function ChangePasswordPage() {
   const user = await getCurrentUser();
@@ -9,17 +10,20 @@ export default async function ChangePasswordPage() {
     redirect("/login/student");
   }
 
-  const dashboard = getDashboardPathForRole(user.role);
-  return (
-    <PublicPage
-      signedIn={{ name: user.name, href: user.mustChangePassword ? "/change-password" : dashboard }}
-    >
+  const form = (
     <ChangePasswordForm
       mustChangePassword={user.mustChangePassword}
-      dashboardPath={dashboard}
+      dashboardPath={getDashboardPathForRole(user.role)}
       userName={user.name}
       loginId={user.loginId}
     />
-    </PublicPage>
+  );
+  // The portal opens only after a temporary password is replaced.
+  return user.mustChangePassword ? (
+    <PublicPage signedIn={{ name: user.name, href: "/change-password" }}>{form}</PublicPage>
+  ) : (
+    <Portal user={user}>
+      <div className="mx-auto max-w-md">{form}</div>
+    </Portal>
   );
 }

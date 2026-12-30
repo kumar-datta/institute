@@ -15,11 +15,14 @@ export function SiteHeader({
   school,
   contact,
   signedIn,
+  logins = true,
 }: {
   school: School;
   contact: Contact;
   /** The signed-in person's name and their own first page. */
   signedIn?: { name: string; href: string } | null;
+  /** False leaves out the sign-in links, as on the sign-in pages. */
+  logins?: boolean;
 }) {
   return (
     <header>
@@ -40,7 +43,7 @@ export function SiteHeader({
               </Link>
               <LogoutButton className="inline-flex items-center gap-1.5 font-semibold text-white hover:underline" />
             </div>
-          ) : (
+          ) : logins && (
             <nav aria-label="Sign in" className="flex flex-wrap gap-x-4 gap-y-1">
               {LOGINS.map((l) => (
                 <Link key={l.href} href={l.href} className="font-semibold text-white hover:underline">

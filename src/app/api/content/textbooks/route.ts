@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { canManageContent } from "@/lib/teacher-scope";
 
 export async function POST(req: NextRequest) {
-  const auth = await requireApiRole([Role.ADMIN, Role.TEACHER]);
+  const auth = await requireApiRole([Role.TEACHER]);
   if (auth.error || !auth.user) return fail(auth.error ?? "Unauthorized", auth.status);
   const body = await readBody(req);
   const scope = body && readScope(body);

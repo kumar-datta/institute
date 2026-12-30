@@ -76,18 +76,13 @@ export function canSeeResults(viewer: Viewer): boolean {
 /** Class and subject pairs whose books and lessons the viewer may change. */
 export async function manageableSubjects(viewer: Viewer) {
   const tp = viewer.teacherProfile;
-  if (
-    viewer.role !== "ADMIN" &&
-    !(viewer.role === "TEACHER" && tp?.type === "SUBJECT_TEACHER" && tp.assignments.length > 0)
-  ) {
+  if (viewer.role !== "TEACHER" || tp?.type !== "SUBJECT_TEACHER" || tp.assignments.length === 0) {
     return [];
   }
   return prisma.gradeSubject.findMany({
     where: {
       grade: { isOffered: true },
-      ...(viewer.role === "ADMIN"
-        ? {}
-        : { OR: tp!.assignments.map(({ gradeId, subjectId }) => ({ gradeId, subjectId })) }),
+      OR: tp.assignments.map(({ gradeId, subjectId }) => ({ gradeId, subjectId })),
     },
     include: { grade: true, subject: true },
     orderBy: [{ grade: { level: "asc" } }, { subject: { name: "asc" } }],

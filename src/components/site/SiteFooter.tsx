@@ -1,7 +1,16 @@
 import Link from "next/link";
 import type { Contact, School } from "@/lib/site";
 
-export function SiteFooter({ school, contact }: { school: School; contact: Contact }) {
+export function SiteFooter({
+  school,
+  contact,
+  logins = true,
+}: {
+  school: School;
+  contact: Contact;
+  /** False leaves out the sign-in links, as on the sign-in pages. */
+  logins?: boolean;
+}) {
   const details = [
     ["Address", contact.address],
     ["Phone", contact.phone],
@@ -27,9 +36,13 @@ export function SiteFooter({ school, contact }: { school: School; contact: Conta
           <Link href="/#notices" className="hover:underline">Notices</Link>
           <Link href="/#classes" className="hover:underline">Classes and boards</Link>
           <Link href="/#contact" className="hover:underline">Admissions and contact</Link>
-          <Link href="/login/student" className="hover:underline">Student login</Link>
-          <Link href="/login/teacher" className="hover:underline">Teacher login</Link>
-          <Link href="/login/admin" className="hover:underline">Admin login</Link>
+          {logins && (
+            <>
+              <Link href="/login/student" className="hover:underline">Student login</Link>
+              <Link href="/login/teacher" className="hover:underline">Teacher login</Link>
+              <Link href="/login/admin" className="hover:underline">Admin login</Link>
+            </>
+          )}
         </nav>
       </div>
       <p className="border-t border-navy-700 px-4 py-4 text-center text-xs">

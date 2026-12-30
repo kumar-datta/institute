@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { FormError } from "./ui/Modal";
 import { PasswordInput, ShowPassword } from "./ui/PasswordInput";
 import { inputClass, labelClass, panelClass, primaryButton } from "./ui/styles";
@@ -57,22 +58,6 @@ export function LoginForm({ role }: { role: PortalRole }) {
 
   return (
     <div className={panelClass}>
-      <nav aria-label="Choose who is signing in" className="grid grid-cols-3 border-b border-slate-300">
-        {(Object.keys(ROLES) as PortalRole[]).map((r) => (
-          <Link
-            key={r}
-            href={`/login/${r}`}
-            aria-current={r === role ? "page" : undefined}
-            className={`border-b-2 py-3 text-center text-sm font-semibold capitalize ${
-              r === role
-                ? "border-gold-500 bg-white text-navy-800"
-                : "border-transparent bg-slate-50 text-slate-700 hover:text-navy-700"
-            }`}
-          >
-            {r}
-          </Link>
-        ))}
-      </nav>
       <div className="p-6 sm:p-8">
         <h1 className="text-2xl font-semibold text-navy-800">{meta.heading}</h1>
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -109,6 +94,13 @@ export function LoginForm({ role }: { role: PortalRole }) {
         <p className="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600">
           Forgot your password? Please ask the school office for a new one.
         </p>
+        <Link
+          href="/"
+          className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-600 hover:text-navy-700"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to home
+        </Link>
       </div>
     </div>
   );

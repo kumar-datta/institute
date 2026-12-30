@@ -10,7 +10,7 @@ import { canManageContent } from "@/lib/teacher-scope";
 type Context = { params: Promise<{ id: string }> };
 
 async function authorise(context: Context) {
-  const auth = await requireApiRole([Role.ADMIN, Role.TEACHER]);
+  const auth = await requireApiRole([Role.TEACHER]);
   if (auth.error || !auth.user) {
     return { response: fail(auth.error ?? "Unauthorized", auth.status) };
   }
