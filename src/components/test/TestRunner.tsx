@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { primaryButton, secondaryButton } from "@/components/ui/styles";
 import { hasFullScreen, leaveFullScreen } from "./full-screen";
 import { Heading, TestHeading } from "./TestHeading";
+import { languageFor, useVoice, VoiceControls } from "./voice";
 
 type Answer = { selectedOption?: string; mapping?: Record<string, string>; text?: string };
 type Reason = "STUDENT" | "TIME" | "TAB_SWITCH" | "EXIT_FULLSCREEN";
@@ -26,6 +27,7 @@ const FOCUS_LOST_MS = 1000;
 /** Switching tabs also ends full screen. The wait lets the tab switch be recorded instead. */
 const FULL_SCREEN_LOST_MS = 150;
 const TYPING_PAUSE_MS = 800;
+const MAX_ANSWER_LENGTH = 5000;
 const BLOCKED_KEYS = new Set(["c", "x", "a", "p", "s"]);
 
 const isAnswered = (a?: Answer) =>
@@ -66,10 +68,18 @@ export function TestRunner({
   const submitted = useRef(false);
   const mounted = useRef(false);
   const saveTimers = useRef<Record<string, number>>({});
+  /** Where spoken words go in each answer. Not set means the end. */
+  const carets = useRef<Record<string, number>>({});
+  const boxes = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const [language, setLanguage] = useState(() => languageFor(heading.subject));
+  const voice = useVoice(addWords);
+  const finishVoice = voice.finish;
 
   const submit = useCallback(
     async (reason: Reason) => {
       if (submitted.current) return;
+      // Words still being heard are kept, and the microphone goes off.
+      finishVoice();
       submitted.current = true;
       setSending(true);
       setFailedReason(null);
@@ -108,7 +118,7 @@ export function TestRunner({
         setFailedReason(reason);
       }
     },
-    [questions, router, testId]
+    [finishVoice, questions, router, testId]
   );
 
   const save = useCallback(
@@ -143,6 +153,26 @@ export function TestRunner({
       () => save(questionId),
       answer.text === undefined ? 0 : TYPING_PAUSE_MS
     );
+  }
+
+  /** Puts spoken words at the cursor, without replacing anything. */
+  function addWords(questionId: string, words: string) {
+    const text = latest.current[questionId]?.text ?? "";
+    const at = Math.min(carets.current[questionId] ?? text.length, text.length);
+    const before = text.slice(0, at);
+    const after = text.slice(at);
+    const added = `${before && !/\s$/.test(before) ? " " : ""}${words}${
+      after && !/^[\s.,;:!?]/.test(after) ? " " : ""
+    }`.slice(0, MAX_ANSWER_LENGTH - text.length);
+    if (!added) return;
+    const caret = at + added.length;
+    carets.current[questionId] = caret;
+    change(questionId, { text: before + added + after });
+    const box = boxes.current[questionId];
+    // React moves the cursor to the end when it changes the text.
+    window.requestAnimationFrame(() => {
+      if (box && document.activeElement === box) box.setSelectionRange(caret, caret);
+    });
   }
 
   // Timer. It counts from the server's remaining time, so a wrong clock on the
@@ -235,7 +265,10 @@ export function TestRunner({
   return (
     <>
       <p className="hidden print:block">Test questions cannot be printed.</p>
-      <div className="fixed inset-0 z-40 select-none overflow-y-auto bg-slate-50 print:hidden">
+      <div
+        data-running-test
+        className="fixed inset-0 z-40 select-none overflow-y-auto bg-slate-50 print:hidden"
+      >
         <div className="sticky top-0 z-20 border-b-2 border-navy-700 bg-white">
           <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
             <TestHeading heading={heading} />
@@ -258,7 +291,10 @@ export function TestRunner({
               </span>
               <button
                 type="button"
-                onClick={() => setConfirming(true)}
+                onClick={() => {
+                  finishVoice();
+                  setConfirming(true);
+                }}
                 disabled={sending}
                 className={primaryButton}
               >
@@ -303,12 +339,43 @@ export function TestRunner({
                 <h2 className="mt-3 font-sans text-lg font-semibold leading-relaxed text-slate-900 sm:text-xl sm:leading-relaxed">
                   {q.prompt}
                 </h2>
-                <AnswerInput
-                  category={heading.category}
-                  question={q}
-                  answer={answers[q.id] ?? {}}
-                  onChange={(a) => change(q.id, a)}
-                />
+                {heading.category === "DESCRIPTIVE" ? (
+                  <>
+                    <textarea
+                      ref={(box) => {
+                        boxes.current[q.id] = box;
+                      }}
+                      rows={6}
+                      maxLength={MAX_ANSWER_LENGTH}
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-label={q.prompt}
+                      value={answers[q.id]?.text ?? ""}
+                      onChange={(e) => {
+                        carets.current[q.id] = e.target.selectionEnd;
+                        change(q.id, { text: e.target.value });
+                      }}
+                      onSelect={(e) => {
+                        carets.current[q.id] = e.currentTarget.selectionEnd;
+                      }}
+                      placeholder="Write your answer in your own words"
+                      className="mt-4 w-full select-text rounded-control border border-slate-400 bg-white p-3 text-base leading-relaxed"
+                    />
+                    <VoiceControls
+                      voice={voice}
+                      questionId={q.id}
+                      language={language}
+                      onLanguage={setLanguage}
+                    />
+                  </>
+                ) : (
+                  <AnswerInput
+                    category={heading.category}
+                    question={q}
+                    answer={answers[q.id] ?? {}}
+                    onChange={(a) => change(q.id, a)}
+                  />
+                )}
               </section>
             ))}
           </fieldset>
@@ -343,7 +410,7 @@ function AnswerInput({
   answer,
   onChange,
 }: {
-  category: Heading["category"];
+  category: "MCQ" | "MATCH";
   question: Question;
   answer: Answer;
   onChange: (answer: Answer) => void;
@@ -375,47 +442,31 @@ function AnswerInput({
     );
   }
 
-  if (category === "MATCH") {
-    const columnA = (question.options?.columnA as string[]) ?? [];
-    const columnB = (question.options?.columnB as string[]) ?? [];
-    const mapping = answer.mapping ?? {};
-    return (
-      <div className="mt-4 space-y-2.5">
-        {columnA.map((item) => (
-          <label
-            key={item}
-            className="grid gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 sm:items-center"
-          >
-            <span className="text-base font-medium text-slate-900">{item}</span>
-            <select
-              value={mapping[item] ?? ""}
-              onChange={(e) => onChange({ mapping: { ...mapping, [item]: e.target.value } })}
-              className="w-full min-w-0 rounded-control border border-slate-400 bg-white px-3 py-2 text-base"
-            >
-              <option value="">Choose a match</option>
-              {columnB.map((right) => (
-                <option key={right} value={right}>
-                  {right}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
-    );
-  }
-
+  const columnA = (question.options?.columnA as string[]) ?? [];
+  const columnB = (question.options?.columnB as string[]) ?? [];
+  const mapping = answer.mapping ?? {};
   return (
-    <textarea
-      rows={6}
-      maxLength={5000}
-      autoComplete="off"
-      spellCheck={false}
-      aria-label={question.prompt}
-      value={answer.text ?? ""}
-      onChange={(e) => onChange({ text: e.target.value })}
-      placeholder="Write your answer in your own words"
-      className="mt-4 w-full select-text rounded-control border border-slate-400 bg-white p-3 text-base leading-relaxed"
-    />
+    <div className="mt-4 space-y-2.5">
+      {columnA.map((item) => (
+        <label
+          key={item}
+          className="grid gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 sm:items-center"
+        >
+          <span className="text-base font-medium text-slate-900">{item}</span>
+          <select
+            value={mapping[item] ?? ""}
+            onChange={(e) => onChange({ mapping: { ...mapping, [item]: e.target.value } })}
+            className="w-full min-w-0 rounded-control border border-slate-400 bg-white px-3 py-2 text-base"
+          >
+            <option value="">Choose a match</option>
+            {columnB.map((right) => (
+              <option key={right} value={right}>
+                {right}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+    </div>
   );
 }

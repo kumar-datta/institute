@@ -7,6 +7,7 @@ import { FormError, sendJson } from "@/components/ui/Modal";
 import { primaryButton, secondaryButton } from "@/components/ui/styles";
 import { enterFullScreen, leaveFullScreen } from "./full-screen";
 import { Heading, TestHeading } from "./TestHeading";
+import { VoicePermission } from "./voice";
 
 export function TestRules({
   testId,
@@ -77,6 +78,7 @@ export function TestRules({
           <li>You can submit only once. We record how the test ended.</li>
         </ul>
       </div>
+      {heading.category === "DESCRIPTIVE" && <VoicePermission />}
       <label className="flex items-start gap-2.5 text-base font-semibold text-slate-900">
         <input
           type="checkbox"
