@@ -55,12 +55,19 @@ export function FormError({ message }: { message: string | null }) {
   );
 }
 
-/** Sends JSON and returns the server's message when something goes wrong. */
-export async function sendJson<T = Record<string, unknown>>(
+export interface Reply {
+  ok: boolean;
+  /** 0 when the server could not be reached. */
+  status: number;
+  data: Record<string, unknown>;
+}
+
+/** Sends JSON. A reply that is not a success always has a message in data.error. */
+export async function requestJson(
   url: string,
   method: "POST" | "PATCH" | "PUT" | "DELETE",
   body?: unknown
-): Promise<{ data: T; error: null } | { data: null; error: string }> {
+): Promise<Reply> {
   try {
     const res = await fetch(url, {
       method,
@@ -68,9 +75,20 @@ export async function sendJson<T = Record<string, unknown>>(
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { data: null, error: data.error || "Something went wrong. Please try again." };
-    return { data: data as T, error: null };
+    if (!res.ok) data.error ||= "Something went wrong. Please try again.";
+    return { ok: res.ok, status: res.status, data };
   } catch {
-    return { data: null, error: "No connection to the server. Please try again." };
+    const error = "No connection to the server. Please try again.";
+    return { ok: false, status: 0, data: { error } };
   }
+}
+
+/** Sends JSON and returns the server's message when something goes wrong. */
+export async function sendJson<T = Record<string, unknown>>(
+  url: string,
+  method: "POST" | "PATCH" | "PUT" | "DELETE",
+  body?: unknown
+): Promise<{ data: T; error: null } | { data: null; error: string }> {
+  const { ok, data } = await requestJson(url, method, body);
+  return ok ? { data: data as T, error: null } : { data: null, error: String(data.error) };
 }

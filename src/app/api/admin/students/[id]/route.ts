@@ -16,7 +16,10 @@ import {
   planCourseChange,
   takeTurn,
 } from "@/lib/tuition";
+import { FeeChangeError } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
+import { readTerms, saveRefittedTerms, saveTerms } from "@/lib/term-plans";
+import { amountChange, identityProblem } from "@/lib/identity-check";
 
 export async function PATCH(
   req: NextRequest,
@@ -50,8 +53,12 @@ export async function PATCH(
     courseType?: string;
     joinedOn?: string;
     monthlyFee?: string;
+    /** How a full-time student pays the yearly fee. */
+    terms?: unknown;
     /** The effects on fees that the admin was shown and accepted. */
     confirmed?: string[];
+    /** The answer to the identity check, needed when the monthly fee changes. */
+    proof?: unknown;
     status?: UserStatus;
   };
   try {
@@ -156,6 +163,11 @@ export async function PATCH(
   if (course.error !== null) return NextResponse.json({ error: course.error }, { status: 400 });
   const { courseType, joined, monthlyFeePaise } = course.details;
 
+  const terms = courseType === "FULL_TIME" ? readTerms(body.terms) : null;
+  if (terms === "INVALID") {
+    return NextResponse.json({ error: "Choose the number of terms." }, { status: 400 });
+  }
+
   const admissionNumber = body.admissionNumber?.trim()
     ? normalizeLoginId(body.admissionNumber)
     : null;
@@ -176,41 +188,85 @@ export async function PATCH(
     }
   }
 
-  const toConfirm = await prisma.$transaction(async (tx) => {
-    await takeTurn(tx);
-    // Months up to now are charged on the old terms first.
-    await addMissingCharges(tx, { studentId: id });
-    const change = await planCourseChange(tx, id, course.details);
-    if (change.lines.length > 0 && body.confirmed?.join("\n") !== change.lines.join("\n")) {
-      return change.lines;
+  let termChange: Awaited<ReturnType<typeof saveTerms>> = null;
+  const save = (apply: boolean) =>
+    prisma.$transaction(async (tx) => {
+      await takeTurn(tx);
+      const now = await tx.studentProfile.findUniqueOrThrow({ where: { id: saved.id } });
+      if (now.monthlyFeePaise !== saved.monthlyFeePaise) return "CHANGED" as const;
+      // Months up to now are charged on the old terms first.
+      await addMissingCharges(tx, { studentId: id });
+      const change = await planCourseChange(tx, id, course.details);
+      if (change.lines.length > 0 && body.confirmed?.join("\n") !== change.lines.join("\n")) {
+        return change.lines;
+      }
+      if (!apply) return null;
+      await change.apply();
+
+      await tx.user.update({
+        where: { id },
+        data: { name },
+      });
+
+      await tx.studentProfile.update({
+        where: { id: existing.studentProfile!.id },
+        data: {
+          admissionNumber,
+          gradeId,
+          sectionId: body.sectionId,
+          rollNumber: body.rollNumber?.trim() || null,
+          guardianName: body.guardianName?.trim() || null,
+          guardianPhone: body.guardianPhone?.trim() || null,
+          ...(body.email === undefined ? {} : { email }),
+          mentorId,
+          courseType,
+          joinedOn: joined ? parseDay(joined) : null,
+          monthlyFeePaise,
+          tuitionFrom: change.tuitionFrom,
+        },
+      });
+      await addMissingCharges(tx, { studentId: id });
+      if (terms) termChange = await saveTerms(tx, id, terms);
+      else await saveRefittedTerms(tx, { id });
+      return null;
+    });
+  let toConfirm: Awaited<ReturnType<typeof save>>;
+  try {
+    const feeChanges = saved.monthlyFeePaise !== monthlyFeePaise;
+    // The effects are accepted first, so the identity check is the last step.
+    toConfirm = await save(!feeChanges);
+    if (feeChanges && !toConfirm) {
+      const problem = await identityProblem(
+        auth.user,
+        {
+          action: "student-fee",
+          key: `${id} ${gradeId}`,
+          title: `Monthly fee for ${existing.name} (${saved.studentId})`,
+          lines: [
+            amountChange(
+              saved.monthlyFeePaise,
+              monthlyFeePaise,
+              courseType === "TUITION" ? "class fee" : "no monthly fee"
+            ),
+          ],
+        },
+        body.proof
+      );
+      if (problem) return problem;
+      toConfirm = await save(true);
     }
-    await change.apply();
-
-    await tx.user.update({
-      where: { id },
-      data: { name },
-    });
-
-    await tx.studentProfile.update({
-      where: { id: existing.studentProfile!.id },
-      data: {
-        admissionNumber,
-        gradeId,
-        sectionId: body.sectionId,
-        rollNumber: body.rollNumber?.trim() || null,
-        guardianName: body.guardianName?.trim() || null,
-        guardianPhone: body.guardianPhone?.trim() || null,
-        ...(body.email === undefined ? {} : { email }),
-        mentorId,
-        courseType,
-        joinedOn: joined ? parseDay(joined) : null,
-        monthlyFeePaise,
-        tuitionFrom: change.tuitionFrom,
-      },
-    });
-    await addMissingCharges(tx, { studentId: id });
-    return null;
-  });
+  } catch (err) {
+    if (err instanceof FeeChangeError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    throw err;
+  }
+  if (toConfirm === "CHANGED") {
+    return NextResponse.json(
+      { error: "This student's fee was changed in the meantime. Open the form again." },
+      { status: 409 }
+    );
+  }
   if (toConfirm) {
     return NextResponse.json(
       { error: "This changes the student's fees. Check and confirm.", confirm: toConfirm },
@@ -232,6 +288,15 @@ export async function PATCH(
         : {}),
     },
   });
+
+  if (termChange) {
+    await logAudit({
+      action: "SET_FEE_TERMS",
+      actorId: auth.user.id,
+      targetId: id,
+      metadata: termChange,
+    });
+  }
 
   return NextResponse.json({ ok: true });
 }

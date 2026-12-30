@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Role } from "@prisma/client";
 import { MarkRemindersRead, PayOnline } from "@/components/PayOnline";
+import { TermTable } from "@/components/TermTable";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -8,7 +9,7 @@ import { METHOD_LABEL, studentFees } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
 import { paymentGateway } from "@/lib/payment-gateway";
 import { academicYear, formatDate, monthKey } from "@/lib/time";
-import { COURSE_LABEL, explainAmount, monthName } from "@/lib/tuition-math";
+import { COURSE_LABEL, describeDiscount, discountIn, explainAmount, monthName } from "@/lib/tuition-math";
 import { Badge } from "@/components/ui/Badge";
 
 const MONTHS_SHOWN = 24;
@@ -41,12 +42,19 @@ export default async function StudentFeesPage() {
   const joinedOn = user.studentProfile?.joinedOn;
   const notSet = !fees || (fees.planPaise === null && fees.monthlyPaise === null);
   const thisMonth = monthKey(new Date());
-  const canPay = fees !== null && (fees.duePaise > 0 || fees.advance.length > 0);
+  const canPay = fees !== null && (fees.balancePaise > 0 || fees.advance.length > 0);
+  const monthlyOff = fees?.monthlyPaise ? discountIn(thisMonth, fees.monthlyPaise, fees.tuitionDiscount) : 0;
   const figures: [string, string][] = !fees
     ? []
     : tuition
     ? [
         ["Monthly fee", fees.monthlyPaise === null ? "Fee not set" : formatPaise(fees.monthlyPaise)],
+        ...(monthlyOff > 0
+          ? ([
+              ["Discount", formatPaise(monthlyOff)],
+              ["Fee after discount", formatPaise(fees.monthlyPaise! - monthlyOff)],
+            ] as [string, string][])
+          : []),
         ["Charged so far", formatPaise(fees.chargedPaise)],
         ["Paid", formatPaise(fees.tuitionPaidPaise)],
         ["Left to pay", formatPaise(fees.duePaise)],
@@ -54,11 +62,22 @@ export default async function StudentFeesPage() {
     : [
         ["Yearly fee", fees.planPaise === null ? "Fee not set" : formatPaise(fees.planPaise)],
         ["Discount", formatPaise(fees.discountPaise)],
+        ...(fees.planPaise !== null && fees.discountPaise > 0
+          ? ([["Fee after discount", formatPaise(fees.planPaise - fees.discountPaise)]] as [
+              string,
+              string,
+            ][])
+          : []),
         ["Paid", formatPaise(fees.yearlyPaidPaise)],
         ...(fees.tuitionDuePaise > 0
           ? ([["Unpaid tuition", formatPaise(fees.tuitionDuePaise)]] as [string, string][])
           : []),
-        ["Left to pay", formatPaise(fees.duePaise)],
+        ...(fees.terms.length > 0
+          ? ([
+              ["Due now", formatPaise(fees.duePaise)],
+              ["Left for the year", formatPaise(fees.balancePaise)],
+            ] as [string, string][])
+          : ([["Left to pay", formatPaise(fees.duePaise)]] as [string, string][])),
       ];
 
   return (
@@ -86,6 +105,23 @@ export default async function StudentFeesPage() {
               </div>
             ))}
           </dl>
+          {fees.tuitionDiscount && (
+            <p className="mt-4 text-sm text-slate-600">
+              Discount: {describeDiscount(fees.tuitionDiscount)}.
+            </p>
+          )}
+          {fees.yearlyCreditPaise > 0 && (
+            <p className="mt-4 text-sm text-slate-600">
+              <strong className="text-slate-900">{formatPaise(fees.yearlyCreditPaise)}</strong> more
+              than the yearly fee was paid. Please ask the school office about it.
+            </p>
+          )}
+          {fees.terms.length > 0 && (
+            <div className="mt-5 border-t border-slate-200 pt-4">
+              <h2 className="text-lg font-semibold text-navy-800">Terms</h2>
+              <TermTable terms={fees.terms} />
+            </div>
+          )}
           {fees.creditPaise > 0 && (
             <p className="mt-4 text-sm text-slate-600">
               <strong className="text-slate-900">{formatPaise(fees.creditPaise)}</strong> is paid in
@@ -97,8 +133,11 @@ export default async function StudentFeesPage() {
             <div className="mt-5 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-600">
               {paymentGateway() && (
                 <PayOnline
-                  key={`${fees.duePaise}-${fees.creditPaise}`}
+                  key={`${fees.balancePaise}-${fees.creditPaise}`}
                   duePaise={fees.duePaise}
+                  tuitionDuePaise={fees.tuitionDuePaise}
+                  balancePaise={fees.balancePaise}
+                  terms={fees.terms}
                   advance={fees.advance}
                 />
               )}
@@ -132,7 +171,7 @@ export default async function StudentFeesPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3">{explainAmount(c.feePaise, c.days)}</td>
+                  <td className="px-4 py-3">{explainAmount(c.feePaise, c.days, c.discountPaise)}</td>
                   <td className="px-4 py-3 text-right font-semibold">
                     {formatPaise(c.amountPaise)}
                   </td>

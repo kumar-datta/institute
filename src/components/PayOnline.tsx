@@ -3,19 +3,32 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdvanceOption } from "@/lib/tuition-math";
+import type { TermState } from "@/lib/terms";
 import { AdvanceChoice } from "./AdvanceChoice";
+import { TermChoice } from "./TermChoice";
 import { FormError, sendJson } from "./ui/Modal";
 import { inputClass, labelClass, primaryButton } from "./ui/styles";
 
 export function PayOnline({
   duePaise,
+  tuitionDuePaise,
+  balancePaise,
+  terms,
   advance,
 }: {
   duePaise: number;
+  tuitionDuePaise: number;
+  /** Everything left this school year, with terms that are not due yet. */
+  balancePaise: number;
+  terms: TermState[];
   advance: AdvanceOption[];
 }) {
   const router = useRouter();
-  const [amount, setAmount] = useState(String(duePaise / 100));
+  // With nothing due now, the next term is suggested.
+  const next = terms.find((t) => t.paise > t.paidPaise);
+  const [amount, setAmount] = useState(
+    String((duePaise || (next ? next.paise - next.paidPaise : 0)) / 100)
+  );
   const [through, setThrough] = useState("");
   const chosen = advance.find((o) => o.through === through);
   // The same ID goes with a repeat press, so only one payment starts.
@@ -55,7 +68,18 @@ export function PayOnline({
           }}
         />
       )}
-      {!chosen && duePaise > 0 && (
+      {terms.length > 0 && (
+        <TermChoice
+          terms={terms}
+          otherDuePaise={tuitionDuePaise}
+          amount={amount}
+          onChoose={(value) => {
+            setAmount(value);
+            setRequestId(null);
+          }}
+        />
+      )}
+      {!chosen && balancePaise > 0 && (
         <label className={labelClass}>
           Amount to pay (₹)
           <input

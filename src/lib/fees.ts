@@ -9,13 +9,27 @@ import {
   advanceOptions,
   chargeFor,
   Course,
+  discountIn,
   MonthAmount,
+  MonthlyDiscount,
   monthName,
   monthRange,
   monthsPaidBy,
   sumPaise,
   unpaidParts,
 } from "./tuition-math";
+import {
+  dayName,
+  monthEnd,
+  owedBy,
+  refitTerms,
+  Term,
+  TermPart,
+  TermPlanDetails,
+  TermState,
+  termsPaidBy,
+  termStates,
+} from "./terms";
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: "Cash",
@@ -46,10 +60,23 @@ export interface StudentFees {
   planPaise: number | null;
   discountPaise: number;
   yearlyPaidPaise: number;
+  /** The part of the yearly fee whose date has come. Without terms, all of it. */
   yearlyDuePaise: number;
+  /** What is left of the whole yearly fee. */
+  yearlyBalancePaise: number;
+  /** Paid beyond the yearly fee, such as after a later discount. */
+  yearlyCreditPaise: number;
+  /** The saved terms, or null when the yearly fee is due at once. */
+  termPlan: TermPlanDetails | null;
+  terms: TermState[];
+  /** "2026-12-05", or "" when it is not known. */
+  joinedDay: string;
   /** Tuition: this student's monthly fee, or null when it is not set. */
   monthlyPaise: number | null;
   hasOwnMonthlyFee: boolean;
+  tuitionDiscount: (MonthlyDiscount & { reason: string }) | null;
+  /** The first month that has no charge yet, which a new discount can start from. */
+  nextUncharged: string | null;
   /** Tuition charges up to this month and payments, of all years. Unpaid months carry over. */
   chargedPaise: number;
   tuitionPaidPaise: number;
@@ -62,7 +89,12 @@ export interface StudentFees {
   /** The ways to pay ahead. Empty for full-time and inactive students. */
   advance: AdvanceOption[];
   paidPaise: number;
+  /** To pay now. */
   duePaise: number;
+  /** To pay now or later this school year. */
+  balancePaise: number;
+  /** To pay by the end of this month. Reminders ask for this. */
+  monthPaise: number;
 }
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -76,7 +108,7 @@ async function loadFees(
 ): Promise<StudentFees[]> {
   const current = monthKey(now);
   const students = { role: "STUDENT" as const, studentProfile: { isNot: null }, ...where };
-  const [users, plans, tuitionPlans, discounts, yearly, tuition, charges] = await Promise.all([
+  const [users, plans, tuitionPlans, discounts, yearly, tuition, charges, termPlans] = await Promise.all([
     db.user.findMany({
       where: students,
       select: {
@@ -84,6 +116,7 @@ async function loadFees(
         name: true,
         loginId: true,
         status: true,
+        tuitionDiscount: true,
         studentProfile: {
           select: {
             courseType: true,
@@ -111,7 +144,10 @@ async function loadFees(
       _sum: { tuitionPaise: true },
     }),
     db.tuitionCharge.findMany({ where: { student: students }, orderBy: { month: "asc" } }),
+    db.termPlan.findMany({ where: { academicYear: year, student: students } }),
   ]);
+  const today = dayKey(now);
+  const termPlanOf = new Map(termPlans.map((p) => [p.studentId, p]));
   const planOf = new Map(plans.map((p) => [p.gradeId, p.amountPaise]));
   const tuitionPlanOf = new Map(tuitionPlans.map((p) => [p.gradeId, p.amountPaise]));
   const discountOf = new Map(discounts.map((d) => [d.studentId, d.amountPaise]));
@@ -129,7 +165,17 @@ async function loadFees(
       const planPaise = fullTime ? planOf.get(grade.id) ?? null : null;
       const discountPaise = fullTime ? discountOf.get(u.id) ?? 0 : 0;
       const yearlyPaidPaise = yearlyPaidOf.get(u.id) ?? 0;
-      const yearlyDuePaise = Math.max((planPaise ?? 0) - discountPaise - yearlyPaidPaise, 0);
+      const yearlyFee = Math.max((planPaise ?? 0) - discountPaise, 0);
+      const yearlyBalancePaise = Math.max(yearlyFee - yearlyPaidPaise, 0);
+      const saved = fullTime ? termPlanOf.get(u.id) : undefined;
+      const termPlan = saved
+        ? {
+            months: saved.months,
+            terms: refitTerms(JSON.parse(saved.terms) as Term[], yearlyFee, yearlyPaidPaise),
+          }
+        : null;
+      const terms = termPlan ? termStates(termPlan.terms, yearlyPaidPaise, today) : [];
+      const yearlyDuePaise = terms.length > 0 ? owedBy(terms, today) : yearlyBalancePaise;
 
       const tuitionPaidPaise = tuitionPaidOf.get(u.id) ?? 0;
       const charges = chargesOf.get(u.id) ?? [];
@@ -139,6 +185,10 @@ async function loadFees(
       const paidAhead = charges.filter((c) => c.month > current && !stillUnpaid.has(c.month));
       const monthlyPaise = fullTime ? null : monthlyFeePaise ?? tuitionPlanOf.get(grade.id) ?? null;
       const tuitionDuePaise = Math.max(chargedPaise - tuitionPaidPaise, 0);
+      const lastCharged = charges.at(-1)?.month;
+      const afterCharges = lastCharged ? addMonths(lastCharged, 1) : "";
+      const startsIn = tuitionFrom ?? current;
+      const nextUncharged = afterCharges > startsIn ? afterCharges : startsIn;
       return {
         id: u.id,
         name: u.name,
@@ -152,8 +202,15 @@ async function loadFees(
         discountPaise,
         yearlyPaidPaise,
         yearlyDuePaise,
+        yearlyBalancePaise,
+        yearlyCreditPaise: fullTime ? Math.max(yearlyPaidPaise - yearlyFee, 0) : 0,
+        termPlan,
+        terms,
+        joinedDay: joinedOn ? dayKey(joinedOn) : "",
         monthlyPaise,
         hasOwnMonthlyFee: !fullTime && monthlyFeePaise !== null,
+        tuitionDiscount: fullTime ? null : u.tuitionDiscount,
+        nextUncharged: fullTime ? null : nextUncharged,
         chargedPaise,
         tuitionPaidPaise,
         tuitionDuePaise,
@@ -168,14 +225,27 @@ async function loadFees(
                 tuitionFrom,
                 joinedDay: joinedOn ? dayKey(joinedOn) : "",
                 feePaise: monthlyPaise,
+                discount: u.tuitionDiscount,
                 current,
               })
             : [],
         paidPaise: (fullTime ? yearlyPaidPaise : 0) + tuitionPaidPaise,
         duePaise: yearlyDuePaise + tuitionDuePaise,
+        balancePaise: yearlyBalancePaise + tuitionDuePaise,
+        monthPaise:
+          (terms.length ? owedBy(terms, monthEnd(today)) : yearlyBalancePaise) + tuitionDuePaise,
       };
     })
     .sort((a, b) => a.gradeLevel - b.gradeLevel || a.name.localeCompare(b.name));
+}
+
+/** Fees of the matching students, read inside a change that is being saved. */
+export const feesIn = (db: Prisma.TransactionClient, who: Prisma.UserWhereInput) =>
+  loadFees(who, academicYear(), db);
+
+/** Fees of every student, also inactive ones, without making new charges. */
+export async function everyStudentsFees(): Promise<Map<string, StudentFees>> {
+  return new Map((await loadFees({}, academicYear(), prisma)).map((s) => [s.id, s]));
 }
 
 /** Fees of every active student for the current school year. */
@@ -200,17 +270,32 @@ export async function studentFees(
   return (await loadFees({ id: studentId }, year, prisma, now))[0] ?? null;
 }
 
-/** "Yearly fee 2026-27" or "Tuition for November and December 2026" */
-export function whatIsDue(fees: StudentFees, year = academicYear()): string {
+/** "Term 2 of 4: ₹6,000 due 10 June 2026" or "Tuition for December 2026: ₹2,700" */
+export function whatIsDue(fees: StudentFees, now = new Date()): string {
+  const year = academicYear(now);
   const parts: string[] = [];
-  if (fees.yearlyDuePaise > 0) parts.push(`Yearly fee ${year}`);
-  if (fees.unpaid.length > 0) {
-    const names = fees.unpaid.map((m) => monthName(m.month));
+  if (fees.terms.length === 0 && fees.yearlyBalancePaise > 0) {
+    parts.push(`Yearly fee ${year}: ${formatPaise(fees.yearlyBalancePaise)}`);
+  }
+  const today = dayKey(now);
+  for (const t of fees.terms) {
+    const left = t.paise - t.paidPaise;
+    if (left === 0 || t.date > monthEnd(today)) continue;
     parts.push(
-      names.length > 3
-        ? `Tuition for ${names.length} months, ${names[0]} to ${names[names.length - 1]}`
-        : `Tuition for ${names.join(", ")}`
+      `Term ${t.number} of ${fees.terms.length}: ${formatPaise(left)} ${
+        t.date < today ? "overdue since" : "due"
+      } ${dayName(t.date)}`
     );
+  }
+  if (fees.unpaid.length > 3) {
+    const [first, last] = [fees.unpaid[0], fees.unpaid[fees.unpaid.length - 1]];
+    parts.push(
+      `Tuition for ${fees.unpaid.length} months, ${monthName(first.month)} to ${monthName(
+        last.month
+      )}: ${formatPaise(fees.tuitionDuePaise)}`
+    );
+  } else {
+    parts.push(...fees.unpaid.map((m) => `Tuition for ${monthName(m.month)}: ${formatPaise(m.paise)}`));
   }
   return parts.join("; ");
 }
@@ -255,13 +340,22 @@ async function chargeMonthsAhead(
       where: { userId: studentId },
       include: { grade: { include: { tuitionPlan: true } } },
     });
+  const discount = await tx.tuitionDiscount.findUnique({ where: { studentId } });
   const feePaise = monthlyFeePaise ?? grade.tuitionPlan!.amountPaise;
   const next = addMonths(monthKey(now), 1);
   for (const month of monthRange(tuitionFrom! > next ? tuitionFrom! : next, option.through)) {
     await tx.tuitionCharge.upsert({
       where: { studentId_month: { studentId, month } },
       update: {},
-      create: { studentId, ...chargeFor(month, joinedOn ? dayKey(joinedOn) : "", feePaise) },
+      create: {
+        studentId,
+        ...chargeFor(
+          month,
+          joinedOn ? dayKey(joinedOn) : "",
+          feePaise,
+          discountIn(month, feePaise, discount)
+        ),
+      },
     });
   }
 }
@@ -269,6 +363,11 @@ async function chargeMonthsAhead(
 /** The tuition months that a payment paid, or an empty list for older payments. */
 export function monthsOf(payment: { tuitionMonths: string | null }): MonthAmount[] {
   return payment.tuitionMonths ? JSON.parse(payment.tuitionMonths) : [];
+}
+
+/** The terms that a payment paid, or an empty list when the fee was not in terms. */
+export function termsOf(payment: { terms: string | null }): TermPart[] {
+  return payment.terms ? JSON.parse(payment.terms) : [];
 }
 
 type Result = { ok: true; id: string } | { ok: false; error: string; status?: number };
@@ -308,21 +407,22 @@ export async function recordPayment(input: {
       const receiptNo = await nextReceiptNumber(tx, year);
       const [status] = await loadFees({ id: input.studentId }, year, tx, now);
       if (!status) throw new RejectedPayment("Student not found.");
-      if (status.duePaise === 0 && status.planPaise === null && status.monthlyPaise === null) {
+      if (status.balancePaise === 0 && status.planPaise === null && status.monthlyPaise === null) {
         throw new RejectedPayment("Set the fee for this class before recording a payment.");
       }
       const ahead = input.through ? findAdvance(status, input.through, input.amountPaise) : null;
       if (ahead && !ahead.ok) throw new RejectedPayment(ahead.error);
       if (ahead?.ok) await chargeMonthsAhead(tx, input.studentId, ahead.option, now);
-      if (!ahead && input.amountPaise > status.duePaise) {
+      if (!ahead && input.amountPaise > status.balancePaise) {
         throw new RejectedPayment(
-          `This is more than the balance of ${formatPaise(status.duePaise)}.`
+          `This is more than the balance of ${formatPaise(status.balancePaise)}.`
         );
       }
       // Unpaid tuition months are paid first.
       const months = ahead?.ok
         ? ahead.option.months
         : monthsPaidBy(status.unpaid, input.amountPaise);
+      const terms = termsPaidBy(status.terms, input.amountPaise - sumPaise(months));
       const payment = await tx.payment.create({
         data: {
           receiptNo,
@@ -331,6 +431,7 @@ export async function recordPayment(input: {
           amountPaise: input.amountPaise,
           tuitionPaise: sumPaise(months),
           tuitionMonths: months.length > 0 ? JSON.stringify(months) : null,
+          terms: terms.length > 0 ? JSON.stringify(terms) : null,
           method: input.method,
           // Today's payments keep the time. Older ones only have a date.
           paidOn: input.day === dayKey(now) ? now : day,
@@ -353,6 +454,9 @@ export async function recordPayment(input: {
     throw err;
   }
 }
+
+/** Thrown inside a transaction to undo a change that cannot be made. The words are shown. */
+export class FeeChangeError extends Error {}
 
 /** Thrown inside the transaction so the receipt number is given back. */
 export class RejectedPayment extends Error {}
@@ -382,6 +486,7 @@ export async function reversePayment(input: {
           amountPaise: -original.amountPaise,
           tuitionPaise: -original.tuitionPaise,
           tuitionMonths: original.tuitionMonths,
+          terms: original.terms,
           method: original.method,
           paidOn: new Date(),
           note: input.reason,

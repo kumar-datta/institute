@@ -5,6 +5,7 @@ import { dayKey, monthKey } from "./time";
 import {
   chargeFor,
   CourseDetails,
+  discountIn,
   explainAmount,
   firstChargeMonth,
   monthName,
@@ -41,7 +42,7 @@ async function missingCharges(db: Tx, who: Who, now: Date) {
       tuitionFrom: true,
       monthlyFeePaise: true,
       grade: { select: { tuitionPlan: { select: { amountPaise: true } } } },
-      user: { select: { tuitionCharges: { select: { month: true } } } },
+      user: { select: { tuitionCharges: { select: { month: true } }, tuitionDiscount: true } },
     },
   });
   return students.flatMap((s) => {
@@ -51,7 +52,7 @@ async function missingCharges(db: Tx, who: Who, now: Date) {
     const joined = s.joinedOn ? dayKey(s.joinedOn) : "";
     return monthRange(s.tuitionFrom, current)
       .filter((month) => !have.has(month))
-      .map((month) => ({ studentId: s.userId, ...chargeFor(month, joined, feePaise) }));
+      .map((month) => ({ studentId: s.userId, ...chargeFor(month, joined, feePaise, discountIn(month, feePaise, s.user.tuitionDiscount)) }));
   });
 }
 
@@ -124,13 +125,16 @@ export async function planCourseChange(
   now = new Date()
 ): Promise<{ lines: string[]; tuitionFrom: string | null; apply: () => Promise<void> }> {
   const current = monthKey(now);
-  const [profile, charges, plan, credit] = await Promise.all([
+  const [profile, charges, plan, discount, credit] = await Promise.all([
     tx.studentProfile.findUniqueOrThrow({ where: { userId: studentId } }),
     tx.tuitionCharge.findMany({ where: { studentId }, orderBy: { month: "asc" } }),
     tx.tuitionPlan.findUnique({ where: { gradeId: next.gradeId } }),
+    tx.tuitionDiscount.findUnique({ where: { studentId } }),
     advanceCredit(tx, studentId, now),
   ]);
   const nothing = async () => {};
+  const newCharge = (month: string, joinedDay: string, fee: number) =>
+    chargeFor(month, joinedDay, fee, discountIn(month, fee, discount));
   const feePaise = next.monthlyFeePaise ?? plan?.amountPaise ?? null;
   const charged = charges
     .filter((c) => c.month <= current)
@@ -169,10 +173,10 @@ export async function planCourseChange(
         existing
           ? `${monthName(from)} already has a tuition charge of ${formatPaise(existing.amountPaise)}, which stays.`
           : feePaise !== null
-          ? `Monthly tuition starts in ${monthName(from)}: ${explainAmount(feePaise, chargeFor(from, joined, feePaise).days)}.`
+          ? `Monthly tuition starts in ${monthName(from)}: ${explainAmount(feePaise, newCharge(from, joined, feePaise).days, discountIn(from, feePaise, discount))}.`
           : `Monthly tuition starts in ${monthName(from)}.`,
         feePaise !== null
-          ? `After that, ${formatPaise(feePaise)} is charged every month.`
+          ? `After that, ${formatPaise(feePaise)} is charged every month${discount ? ", less any discount" : ""}.`
           : "The class has no monthly fee yet, so nothing is charged until you set it. Then every month since the start is charged.",
         "Payments already recorded do not change. Payments for the yearly fee do not count towards tuition.",
         ...(credit > 0 ? [`The advance credit of ${formatPaise(credit)} is used for tuition.`] : []),
@@ -195,7 +199,7 @@ export async function planCourseChange(
   const removed = charges.filter((c) => c.month < joinedMonth);
   const changed = charges
     .filter((c) => c.month >= joinedMonth)
-    .map((c) => ({ id: c.id, was: c.amountPaise, ...chargeFor(c.month, joined, c.feePaise) }))
+    .map((c) => ({ id: c.id, was: c.amountPaise, ...chargeFor(c.month, joined, c.feePaise, c.discountPaise) }))
     .filter((c) => c.was !== c.amountPaise);
   const have = new Set(charges.map((c) => c.month));
   const added =
@@ -203,7 +207,7 @@ export async function planCourseChange(
       ? []
       : monthRange(tuitionFrom, current)
           .filter((month) => !have.has(month))
-          .map((month) => chargeFor(month, joined, feePaise));
+          .map((month) => newCharge(month, joined, feePaise));
 
   const lines = [
     ...removed.map((c) => `${monthName(c.month)}: the charge of ${formatPaise(c.amountPaise)} is removed.`),

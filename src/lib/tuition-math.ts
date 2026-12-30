@@ -34,19 +34,51 @@ export function amountForDays(feePaise: number, days: number): number {
     : Math.round((feePaise * days) / (DAYS_IN_FEE_MONTH * 100)) * 100;
 }
 
-/** "₹3,000 x 25 / 30 = ₹2,500" */
-export function explainAmount(feePaise: number, days: number): string {
-  const amount = formatPaise(amountForDays(feePaise, days));
-  return days === DAYS_IN_FEE_MONTH
-    ? `${amount}, the full month`
-    : `${formatPaise(feePaise)} x ${days} / ${DAYS_IN_FEE_MONTH} = ${amount}`;
+/** "₹3,000 x 25 / 30 = ₹2,500", or "(₹3,000 - ₹300) x 25 / 30 = ₹2,250" */
+export function explainAmount(feePaise: number, days: number, discountPaise = 0): string {
+  const amount = formatPaise(amountForDays(feePaise - discountPaise, days));
+  const less = `${formatPaise(feePaise)} - ${formatPaise(discountPaise)}`;
+  if (days === DAYS_IN_FEE_MONTH) {
+    return discountPaise ? `${less} discount = ${amount}` : `${amount}, the full month`;
+  }
+  const fee = discountPaise ? `(${less} discount)` : formatPaise(feePaise);
+  return `${fee} x ${days} / ${DAYS_IN_FEE_MONTH} = ${amount}`;
 }
 
-/** One month's tuition charge at the given monthly fee. */
-export function chargeFor(month: string, joinedDay: string, feePaise: number) {
+export interface MonthlyDiscount {
+  amountPaise: number | null;
+  percent: number | null;
+  fromMonth: string;
+  untilMonth: string | null;
+}
+
+/** What the discount takes off a full month, to the nearest rupee and never more than the fee. */
+export function discountIn(month: string, feePaise: number, d: MonthlyDiscount | null): number {
+  if (!d || month < d.fromMonth || (d.untilMonth && month > d.untilMonth)) return 0;
+  const off = d.percent
+    ? Math.round((feePaise * d.percent) / 10_000) * 100
+    : d.amountPaise ?? 0;
+  return Math.min(off, feePaise);
+}
+
+/** "10% off each month from January 2027 to March 2027" */
+export function describeDiscount(d: MonthlyDiscount): string {
+  const off = d.percent ? `${d.percent}%` : formatPaise(d.amountPaise ?? 0);
+  const until = d.untilMonth ? ` to ${monthName(d.untilMonth)}` : "";
+  return `${off} off each month from ${monthName(d.fromMonth)}${until}`;
+}
+
+/** One month's tuition charge. The discount comes off first, then the days are counted. */
+export function chargeFor(month: string, joinedDay: string, feePaise: number, discountPaise = 0) {
   const days =
     month === joinedDay.slice(0, 7) ? daysCharged(Number(joinedDay.slice(8))) : DAYS_IN_FEE_MONTH;
-  return { month, feePaise, days, amountPaise: amountForDays(feePaise, days) };
+  return {
+    month,
+    feePaise,
+    discountPaise,
+    days,
+    amountPaise: amountForDays(feePaise - discountPaise, days),
+  };
 }
 
 /** "2026-12" plus one is "2027-01". */
@@ -139,6 +171,7 @@ export function advanceOptions(input: {
   tuitionFrom: string;
   joinedDay: string;
   feePaise: number;
+  discount: MonthlyDiscount | null;
   current: string;
 }): AdvanceOption[] {
   const { charges, tuitionFrom, current } = input;
@@ -147,7 +180,14 @@ export function advanceOptions(input: {
   const sumTo = (through: string) => {
     const added = monthRange(addMonths(base, 1), through)
       .filter((month) => !have.has(month))
-      .map((month) => chargeFor(month, input.joinedDay, input.feePaise));
+      .map((month) =>
+        chargeFor(
+          month,
+          input.joinedDay,
+          input.feePaise,
+          discountIn(month, input.feePaise, input.discount)
+        )
+      );
     return unpaidParts([...charges.filter((c) => c.month <= through), ...added], input.paidPaise);
   };
   const options: AdvanceOption[] = [];

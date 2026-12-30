@@ -4,10 +4,16 @@ import { fail, readBody, text } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
 import { requireApiRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { amountChange, identityProblem } from "@/lib/identity-check";
 import { parseRupees } from "@/lib/money";
 import { addMissingCharges, takeTurn } from "@/lib/tuition";
 
-/** Sets the monthly tuition fee for one class. Months already charged stay as they are. */
+const CHANGED = "This fee was changed in the meantime, so nothing was saved. Check it and try again.";
+
+/**
+ * Sets the monthly tuition fee for one class, after an identity check. Months
+ * already charged stay as they are.
+ */
 export async function PUT(req: NextRequest) {
   const auth = await requireApiRole([Role.ADMIN]);
   if (auth.error || !auth.user) return fail(auth.error ?? "Unauthorized", auth.status);
@@ -19,22 +25,38 @@ export async function PUT(req: NextRequest) {
   });
   if (!grade) return fail("Choose a class.");
 
-  const before = await prisma.$transaction(async (tx) => {
+  const where = { gradeId: grade.id };
+  const from = (await prisma.tuitionPlan.findUnique({ where }))?.amountPaise ?? null;
+  const problem = await identityProblem(
+    auth.user,
+    {
+      action: "monthly-fee",
+      key: grade.id,
+      title: `Monthly tuition fee for ${grade.name}`,
+      lines: [amountChange(from, amountPaise)],
+    },
+    body?.proof
+  );
+  if (problem) return problem;
+
+  const saved = await prisma.$transaction(async (tx) => {
     await takeTurn(tx);
+    const now = await tx.tuitionPlan.findUnique({ where });
+    if ((now?.amountPaise ?? null) !== from) return false;
     // Months up to now are charged at the old fee first.
     await addMissingCharges(tx, { gradeId: grade.id });
-    const old = await tx.tuitionPlan.findUnique({ where: { gradeId: grade.id } });
     await tx.tuitionPlan.upsert({
-      where: { gradeId: grade.id },
+      where,
       update: { amountPaise, isDemo: false },
       create: { gradeId: grade.id, amountPaise },
     });
-    return old;
+    return true;
   });
+  if (!saved) return fail(CHANGED, 409);
   await logAudit({
     action: "SET_TUITION_FEE",
     actorId: auth.user.id,
-    metadata: { class: grade.name, from: before?.amountPaise ?? null, to: amountPaise },
+    metadata: { class: grade.name, from, to: amountPaise },
   });
   return NextResponse.json({ ok: true });
 }

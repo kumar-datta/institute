@@ -8,8 +8,9 @@ import type { ClassFee } from "@/lib/class-fees";
 import type { CourseFilter, PaidFilter } from "@/lib/dashboard";
 import type { StudentFees } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
-import { monthName } from "@/lib/tuition-math";
+import { monthName, describeDiscount } from "@/lib/tuition-math";
 import { ClassFees } from "./ClassFees";
+import { StudentFeeTools } from "./StudentFeeTools";
 import { PaymentFields } from "./PaymentFields";
 import { EmailInfo, ReminderPanel, ReminderRow } from "./ReminderPanel";
 import { FormError, Modal, sendJson } from "./ui/Modal";
@@ -31,7 +32,6 @@ interface PaymentRow {
 
 type Dialog =
   | { kind: "pay"; student: StudentFees | null; requestId: string }
-  | { kind: "discount"; student: StudentFees }
   | { kind: "reverse"; payment: PaymentRow };
 
 const TABS = { dues: "Dues", payments: "Payments", reminders: "Reminders", plans: "Class fees" } as const;
@@ -59,6 +59,7 @@ export function FeesClient({
   month,
   reminders,
   email,
+  locked,
 }: {
   today: string;
   year: string;
@@ -74,6 +75,8 @@ export function FeesClient({
   month: string;
   reminders: ReminderRow[];
   email: EmailInfo;
+  /** True until the admin has set up the identity check. */
+  locked: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<keyof typeof TABS>("dues");
@@ -101,11 +104,6 @@ export function FeesClient({
         ? await sendJson<{ id: string }>("/api/admin/fees/payments", "POST", {
             ...form,
             requestId: dialog.requestId,
-          })
-        : dialog.kind === "discount"
-        ? await sendJson<{ id?: string }>("/api/admin/fees/discounts", "PUT", {
-            ...form,
-            studentId: dialog.student.id,
           })
         : await sendJson<{ id?: string }>(
             `/api/admin/fees/payments/${dialog.payment.id}/reverse`,
@@ -144,7 +142,7 @@ export function FeesClient({
     ),
   ];
   const reminded = new Set(reminders.map((r) => r.studentId));
-  const notReminded = students.filter((s) => s.duePaise > 0 && !reminded.has(s.id)).length;
+  const notReminded = students.filter((s) => s.monthPaise > 0 && !reminded.has(s.id)).length;
 
   const courseSelect = (
     <select
@@ -219,7 +217,7 @@ export function FeesClient({
               Only students with dues
             </label>
             <span className="ml-auto text-slate-600">
-              Total due: <strong className="text-slate-900">{formatPaise(totalDue)}</strong>
+              Total due now: <strong className="text-slate-900">{formatPaise(totalDue)}</strong>
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -232,7 +230,7 @@ export function FeesClient({
                   <th className={`${th} text-right`}>Fee</th>
                   <th className={`${th} text-right`}>Discount</th>
                   <th className={`${th} text-right`}>Paid</th>
-                  <th className={`${th} text-right`}>Due</th>
+                  <th className={`${th} text-right`}>Due now</th>
                   <th className={th}>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -269,10 +267,20 @@ export function FeesClient({
                       )}
                     </td>
                     <td className={`${td} text-right`}>
-                      {s.discountPaise ? formatPaise(s.discountPaise) : "—"}
+                      {s.discountPaise ? formatPaise(s.discountPaise) : s.tuitionDiscount ? "" : "—"}
+                      {s.tuitionDiscount && (
+                        <span className="block min-w-40 text-xs">
+                          {describeDiscount(s.tuitionDiscount)}
+                        </span>
+                      )}
                     </td>
                     <td className={`${td} text-right`}>
                       {formatPaise(s.paidPaise)}
+                      {s.yearlyCreditPaise > 0 && (
+                        <div className="text-xs text-slate-600">
+                          {formatPaise(s.yearlyCreditPaise)} more than the fee
+                        </div>
+                      )}
                       {s.creditPaise > 0 && (
                         <div className="text-xs text-slate-600">
                           {formatPaise(s.creditPaise)}{" "}
@@ -284,21 +292,23 @@ export function FeesClient({
                     </td>
                     <td className={`${td} text-right font-semibold text-slate-900`}>
                       {formatPaise(dueFor(s))}
+                      {s.yearlyBalancePaise > s.yearlyDuePaise && (
+                        <div className="whitespace-nowrap text-xs font-normal text-slate-600">
+                          {formatPaise(s.yearlyBalancePaise - s.yearlyDuePaise)} in later terms
+                        </div>
+                      )}
                     </td>
                     <td className={`${td} whitespace-nowrap text-right`}>
-                      {s.courseType === "FULL_TIME" && (
-                        <button
-                          type="button"
-                          onClick={() => open({ kind: "discount", student: s })}
-                          className={`${linkButton} mr-4`}
-                        >
-                          Discount
-                        </button>
-                      )}
+                      <StudentFeeTools
+                        student={s}
+                        year={year}
+                        locked={locked}
+                        buttonClass={`${linkButton} mr-4`}
+                      />
                       <button
                         type="button"
                         onClick={() => openPayment(s)}
-                        disabled={s.duePaise === 0 && s.advance.length === 0}
+                        disabled={s.balancePaise === 0 && s.advance.length === 0}
                         className={`${linkButton} disabled:text-slate-600`}
                       >
                         Record payment
@@ -420,15 +430,13 @@ export function FeesClient({
         />
       )}
 
-      {tab === "plans" && <ClassFees fees={classFees} year={year} />}
+      {tab === "plans" && <ClassFees fees={classFees} year={year} locked={locked} />}
 
       {dialog && (
         <Modal
           title={
             dialog.kind === "pay"
               ? "Record payment"
-              : dialog.kind === "discount"
-              ? `Discount for ${dialog.student.name}`
               : `Reverse receipt ${dialog.payment.receiptNo}?`
           }
           onClose={() => setDialog(null)}
@@ -441,24 +449,6 @@ export function FeesClient({
                 initialStudentId={dialog.student?.id ?? ""}
                 today={today}
               />
-            )}
-            {dialog.kind === "discount" && (
-              <>
-                <label className={labelClass}>
-                  Discount for this school year (₹)
-                  <input
-                    name="amount"
-                    required
-                    inputMode="decimal"
-                    defaultValue={dialog.student.discountPaise / 100}
-                    className={inputClass}
-                  />
-                </label>
-                <label className={labelClass}>
-                  Reason (optional)
-                  <input name="reason" maxLength={200} className={inputClass} />
-                </label>
-              </>
             )}
             {dialog.kind === "reverse" && (
               <>

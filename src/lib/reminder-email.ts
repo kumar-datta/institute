@@ -104,7 +104,7 @@ async function run() {
       const reason =
         student.status !== "ACTIVE"
           ? "The student is not active."
-          : !fees || fees.duePaise === 0
+          : !fees || fees.monthPaise === 0
           ? "Nothing is due any more."
           : test
           ? null
@@ -129,7 +129,7 @@ async function run() {
       const message = reminderEmail(
         {
           studentName: student.name,
-          amountPaise: fees!.duePaise,
+          amountPaise: fees!.monthPaise,
           details: whatIsDue(fees!),
           month: monthName(next.month),
         },

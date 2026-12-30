@@ -12,8 +12,13 @@ import {
   X,
 } from "lucide-react";
 import type { ClassFee } from "@/lib/class-fees";
+import type { StudentRow } from "@/lib/student-rows";
+import { planTerms } from "@/lib/terms";
+import { academicYear } from "@/lib/time";
 import type { Course } from "@/lib/tuition-math";
 import { CourseFields, CourseForm } from "./CourseFields";
+import { useIdentityCheck } from "./IdentityCheck";
+import { TermsFields, termRequestOf, termsBody } from "./TermsFields";
 import { TempPasswordModal } from "./TempPasswordModal";
 import { primaryButton, secondaryButton } from "@/components/ui/styles";
 import { Badge } from "@/components/ui/Badge";
@@ -23,27 +28,6 @@ interface OptionItem {
   name: string;
 }
 
-export interface StudentRow {
-  id: string;
-  loginId: string;
-  name: string;
-  status: "ACTIVE" | "INACTIVE";
-  studentId: string;
-  admissionNumber: string;
-  gradeId: string;
-  gradeName: string;
-  sectionId: string;
-  sectionName: string;
-  rollNumber: string;
-  guardianName: string;
-  guardianPhone: string;
-  email: string;
-  mentorId: string;
-  courseType: Course;
-  joinedOn: string;
-  monthlyFeePaise: number | null;
-}
-
 interface AdminStudentsClientProps {
   initialStudents: StudentRow[];
   grades: ClassFee[];
@@ -51,6 +35,8 @@ interface AdminStudentsClientProps {
   sections: OptionItem[];
   mentors: OptionItem[];
   openAddInitially?: boolean;
+  /** True until the admin has set up the identity check. */
+  locked: boolean;
 }
 
 export function AdminStudentsClient({
@@ -60,7 +46,9 @@ export function AdminStudentsClient({
   sections,
   mentors,
   openAddInitially = false,
+  locked,
 }: AdminStudentsClientProps) {
+  const { send, dialog: identityDialog } = useIdentityCheck();
   const [students, setStudents] = useState<StudentRow[]>(initialStudents);
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState("");
@@ -86,6 +74,7 @@ export function AdminStudentsClient({
     joinedOn: today,
     monthlyFee: "",
   });
+  const [termRequest, setTermRequest] = useState(() => termRequestOf(null));
   // What saving would do to the student's fees, waiting for the admin's yes.
   const [toConfirm, setToConfirm] = useState<string[] | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -123,6 +112,7 @@ export function AdminStudentsClient({
     setEmail("");
     setMentorId("");
     setCourse({ courseType: "FULL_TIME", joinedOn: today, monthlyFee: "" });
+    setTermRequest(termRequestOf(null));
     setToConfirm(null);
     setFormError(null);
     setFormOpen(true);
@@ -145,74 +135,84 @@ export function AdminStudentsClient({
       joinedOn: student.joinedOn,
       monthlyFee: student.monthlyFeePaise ? String(student.monthlyFeePaise / 100) : "",
     });
+    setTermRequest(termRequestOf(student.yearly?.termPlan));
     setToConfirm(null);
     setFormError(null);
     setFormOpen(true);
   }
 
+  const yearly = editingStudent?.yearly;
+  const yearlyFee = grades.find((g) => g.id === gradeId)?.yearlyPaise ?? null;
+  const termPlan = planTerms({
+    request: termRequest,
+    feePaise: yearlyFee === null ? null : Math.max(yearlyFee - (yearly?.discountPaise ?? 0), 0),
+    paidPaise: yearly?.yearlyPaidPaise ?? 0,
+    existing: yearly?.termPlan ?? null,
+    year: academicYear(),
+    joinedDay: course.joinedOn,
+  });
+  const terms =
+    course.courseType === "FULL_TIME" ? { terms: termsBody(termRequest, termPlan) } : {};
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (course.courseType === "FULL_TIME" && termPlan.error) return setFormError(termPlan.error);
     setFormError(null);
     setSaving(true);
 
     try {
       if (editingStudent) {
-        const res = await fetch(`/api/admin/students/${editingStudent.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name,
-            admissionNumber,
-            gradeId,
-            sectionId,
-            rollNumber,
-            guardianName,
-            guardianPhone,
-            email,
-            mentorId,
-            ...course,
-            confirmed: toConfirm ?? undefined,
-          }),
+        const { ok, data } = await send(`/api/admin/students/${editingStudent.id}`, "PATCH", {
+          name,
+          admissionNumber,
+          gradeId,
+          sectionId,
+          rollNumber,
+          guardianName,
+          guardianPhone,
+          email,
+          mentorId,
+          ...course,
+          ...terms,
+          confirmed: toConfirm ?? undefined,
         });
-        const data = await res.json();
-        if (!res.ok) {
-          setToConfirm(data.confirm ?? null);
-          if (data.confirm) return;
-          setFormError(data.error || "Failed to update student.");
+        if (!ok) {
+          setToConfirm((data.confirm as string[] | undefined) ?? null);
+          if (!data.confirm) setFormError(String(data.error));
           return;
         }
         setFormOpen(false);
         await refreshStudents();
       } else {
-        const res = await fetch("/api/admin/students", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name,
-            studentId: studentId.trim() || undefined,
-            admissionNumber,
-            gradeId,
-            sectionId,
-            rollNumber,
-            guardianName,
-            guardianPhone,
-            email,
-            mentorId,
-            ...course,
-          }),
+        const { ok, data } = await send("/api/admin/students", "POST", {
+          name,
+          studentId: studentId.trim() || undefined,
+          admissionNumber,
+          gradeId,
+          sectionId,
+          rollNumber,
+          guardianName,
+          guardianPhone,
+          email,
+          mentorId,
+          ...course,
+          ...terms,
         });
-        const data = await res.json();
-        if (!res.ok) {
-          setFormError(data.error || "Failed to create student.");
+        if (!ok) {
+          setFormError(String(data.error));
           return;
         }
+        const created = data as {
+          student: { name: string; loginId: string };
+          tempPassword: string;
+        };
         setFormOpen(false);
         await refreshStudents();
         setTempCreds({
           title: "Student Account Created",
-          name: data.student.name,
-          loginId: data.student.loginId,
-          tempPassword: data.tempPassword,
+          name: created.student.name,
+          loginId: created.student.loginId,
+          tempPassword: created.tempPassword,
         });
       }
     } finally {
@@ -386,7 +386,12 @@ export function AdminStudentsClient({
               filteredStudents.map((s) => (
                 <tr key={s.id} className="hover:bg-slate-50/60">
                   <td className="px-4 py-3 font-semibold text-slate-900">
-                    {s.name}
+                    <Link
+                      href={`/admin/students/${s.id}`}
+                      className="text-navy-700 underline decoration-slate-300 underline-offset-2 hover:decoration-navy-700"
+                    >
+                      {s.name}
+                    </Link>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold tabular-nums text-navy-700">
                     {s.studentId}
@@ -474,7 +479,7 @@ export function AdminStudentsClient({
       {/* Add / Edit Student Modal */}
       {formOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-panel border border-slate-300 bg-white p-6 shadow-lg my-8">
+          <div role="dialog" aria-modal="true" aria-label={editingStudent ? "Edit student" : "Add student"} className="w-full max-w-lg rounded-panel border border-slate-300 bg-white p-6 shadow-lg my-8">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-navy-800">
                 {editingStudent ? "Edit Student" : "Add Student"}
@@ -672,7 +677,11 @@ export function AdminStudentsClient({
                 fees={grades.find((g) => g.id === gradeId)}
                 today={today}
                 isNew={!editingStudent}
+                locked={locked}
               />
+              {course.courseType === "FULL_TIME" && (
+                <TermsFields request={termRequest} plan={termPlan} onChange={setTermRequest} />
+              )}
 
               {toConfirm && (
                 <div
@@ -714,6 +723,8 @@ export function AdminStudentsClient({
           </div>
         </div>
       )}
+
+      {identityDialog}
 
       {/* Deactivate Confirmation Modal */}
       {confirmTarget && (

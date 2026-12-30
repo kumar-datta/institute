@@ -3,6 +3,7 @@ import { FeesClient } from "@/components/FeesClient";
 import type { ReminderRow } from "@/components/ReminderPanel";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { requireRole } from "@/lib/auth";
+import { hasPasskey } from "@/lib/identity-check";
 import { classFees } from "@/lib/class-fees";
 import { paymentWhere, parseCourseFilter, parsePaidFilter } from "@/lib/dashboard";
 import { prisma } from "@/lib/db";
@@ -27,14 +28,14 @@ export default async function AdminFeesPage({
 }: {
   searchParams: Promise<{ course?: string; paid?: string }>;
 }) {
-  await requireRole([Role.ADMIN]);
+  const user = await requireRole([Role.ADMIN]);
   const params = await searchParams;
   const course = parseCourseFilter(params.course);
   const paid = parsePaidFilter(params.paid);
   const month = monthKey(new Date());
   const where: Prisma.PaymentWhereInput = paymentWhere(course, paid);
   const students = await allStudentFees();
-  const [grades, payments, total, reminders, email, inactiveCredits] = await Promise.all([
+  const [grades, payments, total, reminders, email, inactiveCredits, unlocked] = await Promise.all([
     classFees(),
     prisma.payment.findMany({
       where,
@@ -66,6 +67,7 @@ export default async function AdminFeesPage({
     }),
     reminderEmailSetup(),
     creditsOfInactiveStudents(),
+    hasPasskey(user.id),
   ]);
   const share = (p: { amountPaise: number | null; tuitionPaise: number | null }) =>
     course === "tuition"
@@ -76,7 +78,7 @@ export default async function AdminFeesPage({
   const reminderRow = (r: (typeof reminders)[number]): ReminderRow => {
     const { id, name, loginId, studentProfile } = r.student;
     const fees = feesOf.get(id);
-    const nowDuePaise = fees?.duePaise ?? 0;
+    const nowDuePaise = fees?.monthPaise ?? 0;
     const message = {
       studentName: name,
       amountPaise: nowDuePaise,
@@ -162,6 +164,7 @@ export default async function AdminFeesPage({
             ? `Reversed by ${p.reversedBy.receiptNo}`
             : null,
         }))}
+        locked={!unlocked}
         month={monthName(month)}
         reminders={reminders.map(reminderRow)}
         email={{ mode: email.mode, testTo: email.testTo, problem: email.problem }}

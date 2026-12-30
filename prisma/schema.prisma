@@ -61,6 +61,9 @@ model User {
   announcements     Announcement[]
   progressNotes     ProgressNote[]  @relation("NoteStudent")
   notesWritten      ProgressNote[]  @relation("NoteAuthor")
+  passkeys          Passkey[]
+  termPlans         TermPlan[]
+  tuitionDiscount   TuitionDiscount?
 }
 
 model TeacherProfile {
@@ -364,6 +367,42 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  identityChecks IdentityCheck[]
+}
+
+// A device that may approve fee changes. The face, fingerprint or PIN never
+// leaves the device. Only its public key is kept here.
+model Passkey {
+  // The device's own ID for the key.
+  id         String    @id
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  publicKey  Bytes
+  counter    Int
+  transports String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+}
+
+// One question sent to the device. It is deleted at the first answer, right or wrong.
+model IdentityCheck {
+  id        String   @id @default(cuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  challenge String
+  // Exactly what is being approved, as JSON.
+  subject   String
+  expiresAt DateTime
+}
+
+// The one-time code from "npm run admin:passkey-code". At most one exists.
+model PasskeyCode {
+  id           String   @id @default(cuid())
+  codeHash     String
+  attemptsLeft Int
+  expiresAt    DateTime
 }
 
 model AuditLog {
@@ -376,6 +415,9 @@ model AuditLog {
   metadata  String?
   ipAddress String?
   createdAt DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([targetId, createdAt])
 }
 
 model SiteContent {
@@ -428,10 +470,41 @@ model TuitionCharge {
   feePaise    Int
   // Days charged out of 30.
   days        Int
+  // The discount on a full month when the charge was made.
+  discountPaise Int    @default(0)
   amountPaise Int
   createdAt   DateTime @default(now())
 
   @@unique([studentId, month])
+}
+
+// A yearly fee paid in terms. Without one, the whole fee is due at once.
+model TermPlan {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYear String
+  // The months the terms are spread over, 10 or 12.
+  months       Int
+  // [{"date","paise"}], oldest first. They add up to the fee after discount.
+  terms        String
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, academicYear])
+}
+
+// A tuition student's discount on each month that is charged from now on.
+// Either the amount or the percentage is set.
+model TuitionDiscount {
+  studentId   String   @id
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  amountPaise Int?
+  percent     Int?
+  // The first and last month, "2027-01". Without a last month it goes on.
+  fromMonth   String
+  untilMonth  String?
+  reason      String
+  updatedAt   DateTime @updatedAt
 }
 
 model FeeDiscount {
@@ -459,6 +532,8 @@ model Payment {
   tuitionPaise Int           @default(0)
   // The tuition months it paid when it was recorded, as [{"month","paise"}].
   tuitionMonths String?
+  // The terms of the yearly fee it paid, as [{"term","of","paise"}].
+  terms        String?
   method       PaymentMethod
   paidOn       DateTime
   note         String?

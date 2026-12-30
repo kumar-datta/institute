@@ -11,6 +11,7 @@ import {
   monthName,
   monthRange,
 } from "@/lib/tuition-math";
+import { FeesLocked } from "./IdentityCheck";
 
 export interface CourseForm {
   courseType: Course;
@@ -28,12 +29,15 @@ export function CourseFields({
   fees,
   today,
   isNew,
+  locked,
 }: {
   value: CourseForm;
   onChange: (value: CourseForm) => void;
   fees: ClassFee | undefined;
   today: string;
   isNew: boolean;
+  /** True until the admin has set up the identity check. */
+  locked: boolean;
 }) {
   const tuition = value.courseType === "TUITION";
   return (
@@ -67,6 +71,7 @@ export function CourseFields({
           Different monthly fee for this student (₹, optional)
           <input
             inputMode="decimal"
+            readOnly={locked}
             value={value.monthlyFee}
             onChange={(e) => onChange({ ...value, monthlyFee: e.target.value })}
             placeholder={
@@ -74,9 +79,14 @@ export function CourseFields({
                 ? "The class has no monthly fee yet"
                 : `Blank uses the class fee, ${formatPaise(fees.monthlyPaise)}`
             }
-            className={input}
+            className={`${input} read-only:bg-slate-100`}
           />
         </label>
+      )}
+      {tuition && locked && (
+        <div className="sm:col-span-2">
+          <FeesLocked />
+        </div>
       )}
       <div aria-live="polite" className="text-xs text-slate-600 sm:col-span-2">
         {tuition ? (

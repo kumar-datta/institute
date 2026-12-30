@@ -22,10 +22,10 @@ export async function startOnlinePayment(input: {
   if (input.paidThrough) {
     const ahead = findAdvance(fees, input.paidThrough, input.amountPaise);
     if (!ahead.ok) return ahead;
-  } else if (fees.duePaise === 0) {
+  } else if (fees.balancePaise === 0) {
     return { ok: false, error: "You have nothing to pay." };
-  } else if (input.amountPaise > fees.duePaise) {
-    return { ok: false, error: `This is more than your balance of ${formatPaise(fees.duePaise)}.` };
+  } else if (input.amountPaise > fees.balancePaise) {
+    return { ok: false, error: `This is more than your balance of ${formatPaise(fees.balancePaise)}.` };
   }
   const tries = await prisma.onlinePayment.count({
     where: { studentId: input.studentId, createdAt: { gte: startOfDay() } },

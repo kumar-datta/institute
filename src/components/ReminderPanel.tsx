@@ -143,7 +143,7 @@ export function ReminderPanel({
             <thead className="border-b border-slate-300 bg-navy-50 text-xs text-navy-800">
               <tr>
                 <th className={th}>Student</th>
-                <th className={`${th} text-right`}>Due now</th>
+                <th className={`${th} text-right`}>To pay this month</th>
                 <th className={th}>In the app</th>
                 <th className={th}>Email</th>
                 <th className={th}>WhatsApp</th>

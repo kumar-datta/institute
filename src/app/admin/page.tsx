@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/Badge";
 import { primaryButton, secondaryButton } from "@/components/ui/styles";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { hasPasskey } from "@/lib/identity-check";
 import { closeExpiredTests } from "@/lib/assessments";
 import { ClassFees } from "@/components/ClassFees";
 import { classFees } from "@/lib/class-fees";
@@ -21,7 +22,7 @@ import {
   studentsNeedingHelp,
 } from "@/lib/dashboard";
 import { formatPaise } from "@/lib/money";
-import { academicYear, formatDateTime } from "@/lib/time";
+import { academicYear } from "@/lib/time";
 
 const RANGES: [Range, string][] = [
   ["today", "Today"],
@@ -52,7 +53,7 @@ export default async function AdminDashboardPage({
 }: {
   searchParams: Promise<{ range?: string; course?: string; paid?: string }>;
 }) {
-  await requireRole([Role.ADMIN]);
+  const user = await requireRole([Role.ADMIN]);
   const params = await searchParams;
   const range = parseRange(params.range);
   const course = parseCourseFilter(params.course);
@@ -65,13 +66,13 @@ export default async function AdminDashboardPage({
     totalStudents,
     totalTeachers,
     recentUsers,
-    recentLogs,
     demoAccounts,
     money,
     dues,
     scores,
     needHelp,
     fees,
+    unlocked,
   ] = await Promise.all([
     prisma.user.count({
       where: { role: Role.STUDENT, status: UserStatus.ACTIVE },
@@ -92,20 +93,13 @@ export default async function AdminDashboardPage({
         createdAt: true,
       },
     }),
-    prisma.auditLog.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 8,
-      include: {
-        actor: { select: { name: true, loginId: true } },
-        target: { select: { name: true, loginId: true } },
-      },
-    }),
     prisma.user.count({ where: { loginId: { startsWith: "DEMO-" } } }),
     collections(range, course, paid),
     pendingDues(course),
     averageScores(),
     studentsNeedingHelp(),
     classFees(),
+    hasPasskey(user.id),
   ]);
 
   return (
@@ -186,8 +180,8 @@ export default async function AdminDashboardPage({
           {
             label:
               course === "all"
-                ? "Fees due"
-                : `Fees due, ${course === "full" ? "full-time" : "tuition"}`,
+                ? "Fees due now"
+                : `Fees due now, ${course === "full" ? "full-time" : "tuition"}`,
             value: formatPaise(dues.totalPaise),
             note: `${dues.students} student${dues.students === 1 ? "" : "s"}`,
             href: "/admin/fees",
@@ -207,7 +201,7 @@ export default async function AdminDashboardPage({
         ))}
       </div>
 
-      <ClassFees fees={fees} year={academicYear()} />
+      <ClassFees fees={fees} year={academicYear()} locked={!unlocked} />
 
       {/* Student performance */}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -299,8 +293,6 @@ export default async function AdminDashboardPage({
         </div>
       </div>
 
-      {/* Two-Column: Recently Added Accounts + Recent Admin Activity */}
-      <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-panel border border-slate-300 bg-white p-6">
           <h2 className="text-lg font-semibold text-navy-800">
             Recently Added Accounts
@@ -333,45 +325,8 @@ export default async function AdminDashboardPage({
             </ul>
           )}
         </div>
-
-        <div className="rounded-panel border border-slate-300 bg-white p-6">
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-semibold text-navy-800">
-              Recent Activity
-            </h2>
-          </div>
-          {recentLogs.length === 0 ? (
-            <p className="mt-4 text-sm text-slate-600">No activity recorded yet.</p>
-          ) : (
-            <ul className="mt-4 divide-y divide-slate-200">
-              {recentLogs.map((log) => (
-                <li key={log.id} className="py-3 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-800">
-                      {actionName(log.action)}
-                    </span>
-                    <span className="text-xs text-slate-600">
-                      {formatDateTime(log.createdAt)}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-600">
-                    {log.actor ? `By ${log.actor.loginId}` : "System"}
-                    {log.target ? ` → ${log.target.name} (${log.target.loginId})` : ""}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
     </div>
   );
-}
-
-/** "RECORD_PAYMENT" becomes "Record payment". */
-function actionName(action: string) {
-  const words = action.replaceAll("_", " ").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function Toggle({ label, options }: { label: string; options: [string, string, boolean][] }) {

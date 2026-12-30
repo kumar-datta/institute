@@ -13,7 +13,7 @@ const setting = (name: string) => process.env[name]?.trim() ?? "";
 export interface ReminderMessage {
   studentName: string;
   amountPaise: number;
-  /** "Yearly fee 2026-27" */
+  /** "Term 2 of 4: ₹6,000 due 10 June 2026" */
   details: string;
   /** "December 2026" */
   month: string;
@@ -23,7 +23,7 @@ export interface ReminderMessage {
 export function reminderText(m: ReminderMessage): string {
   return `${SCHOOL}: fee reminder for ${m.month}. ${m.studentName} has ${formatPaise(
     m.amountPaise
-  )} due (${m.details}). Please pay at the school office or in the student's account.`;
+  )} to pay (${m.details}). Please pay at the school office or in the student's account.`;
 }
 
 // Email

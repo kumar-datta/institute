@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:seed": "tsx prisma/seed.ts",
+    "admin:passkey-code": "tsx prisma/passkey-code.ts",
     "demo:seed": "tsx prisma/seed-demo.ts seed",
     "demo:clear": "tsx prisma/seed-demo.ts clear"
   },
@@ -16,6 +17,8 @@
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@types/bcryptjs": "^2.4.6",
     "bcryptjs": "^3.0.3",
     "lucide-react": "^1.96.0",

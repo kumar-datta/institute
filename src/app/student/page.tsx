@@ -62,7 +62,7 @@ export default async function StudentDashboardPage() {
               )}
             </h2>
             <p className="mt-1 text-sm text-amber-900">
-              <strong>{formatPaise(reminder.amountPaise)}</strong> is due. {reminder.details}.
+              <strong>{formatPaise(reminder.amountPaise)}</strong> to pay. {reminder.details}.
             </p>
           </div>
           <Link

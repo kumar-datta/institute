@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/db";
-import { METHOD_LABEL, monthsOf, ONLINE_METHODS, studentFees } from "@/lib/fees";
+import { METHOD_LABEL, monthsOf, ONLINE_METHODS, studentFees, termsOf } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
 import { formatDate } from "@/lib/time";
-import { monthName } from "@/lib/tuition-math";
+import { explainAmount, monthName } from "@/lib/tuition-math";
 import { SchoolMark } from "./site/SchoolMark";
 
 /** Pass studentId to show the receipt only if it belongs to that student. */
@@ -30,6 +30,17 @@ export async function Receipt({
   payment: NonNullable<Awaited<ReturnType<typeof findReceipt>>>;
 }) {
   const fees = await studentFees(payment.studentId, payment.academicYear);
+  const months = monthsOf(payment);
+  const discounted = months.length
+    ? await prisma.tuitionCharge.findMany({
+        where: {
+          studentId: payment.studentId,
+          month: { in: months.map((m) => m.month) },
+          discountPaise: { gt: 0 },
+        },
+        orderBy: { month: "asc" },
+      })
+    : [];
   const sp = payment.student.studentProfile;
   const online = ONLINE_METHODS.includes(payment.method);
   const yearlyPart = payment.amountPaise - payment.tuitionPaise;
@@ -50,10 +61,28 @@ export async function Receipt({
         ? paidFor[0][0]
         : paidFor.map(([what, paise]) => `${what} ${formatPaise(paise)}`).join(", "),
     ],
-    ...monthsOf(payment).map((m): [string, string] => [
+    ...months.map((m): [string, string] => [
       `Tuition for ${monthName(m.month)}`,
       formatPaise(m.paise),
     ]),
+    ...discounted.map((c): [string, string] => [
+      `Fee for ${monthName(c.month)}`,
+      explainAmount(c.feePaise, c.days, c.discountPaise),
+    ]),
+    ...termsOf(payment).map((t): [string, string] => [
+      `Term ${t.term} of ${t.of}`,
+      formatPaise(t.paise),
+    ]),
+    ...(yearlyPart && fees?.planPaise && fees.discountPaise
+      ? ([
+          [
+            "Yearly fee",
+            `${formatPaise(fees.planPaise)} - ${formatPaise(
+              fees.discountPaise
+            )} discount = ${formatPaise(fees.planPaise - fees.discountPaise)}`,
+          ],
+        ] as [string, string][])
+      : []),
     ["Paid by", METHOD_LABEL[payment.method]],
     ...(online && !payment.reverses
       ? []
@@ -94,7 +123,9 @@ export async function Receipt({
         <span className="text-2xl font-semibold tabular-nums">{formatPaise(payment.amountPaise)}</span>
       </div>
       <p className="mt-3 text-right text-sm text-slate-600">
-        Balance today: {formatPaise(fees?.duePaise ?? 0)}
+        {fees && fees.terms.length > 0 && `Due now: ${formatPaise(fees.duePaise)}. `}
+        Balance today: {formatPaise(fees?.balancePaise ?? 0)}
+        {fees && fees.yearlyCreditPaise > 0 && `. Credit: ${formatPaise(fees.yearlyCreditPaise)}`}
         {fees && fees.creditPaise > 0 && `. Paid in advance: ${formatPaise(fees.creditPaise)}`}
       </p>
       {!online && (

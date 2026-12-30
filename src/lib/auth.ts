@@ -54,14 +54,15 @@ export function generateTempPassword(): string {
   return chars.join("");
 }
 
-export async function createSession(userId: string): Promise<void> {
+/** Returns the ID of the new session, which is not secret. */
+export async function createSession(userId: string): Promise<string> {
   const rawToken = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(
     Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000
   );
 
-  await prisma.session.create({
+  const { id } = await prisma.session.create({
     data: {
       tokenHash,
       userId,
@@ -77,6 +78,7 @@ export async function createSession(userId: string): Promise<void> {
     path: "/",
     expires: expiresAt,
   });
+  return id;
 }
 
 export async function revokeUserSessions(userId: string): Promise<void> {
@@ -85,10 +87,10 @@ export async function revokeUserSessions(userId: string): Promise<void> {
   });
 }
 
-export async function revokeCurrentSession(): Promise<string | null> {
+export async function revokeCurrentSession(): Promise<{ id: string; userId: string } | null> {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  let userId: string | null = null;
+  let ended: { id: string; userId: string } | null = null;
 
   if (rawToken) {
     const tokenHash = hashToken(rawToken);
@@ -97,13 +99,13 @@ export async function revokeCurrentSession(): Promise<string | null> {
       select: { id: true, userId: true },
     });
     if (existing) {
-      userId = existing.userId;
+      ended = existing;
       await prisma.session.delete({ where: { id: existing.id } });
     }
   }
 
   cookieStore.delete(SESSION_COOKIE_NAME);
-  return userId;
+  return ended;
 }
 
 export async function getCurrentUser() {
@@ -156,7 +158,7 @@ export async function getCurrentUser() {
     return null;
   }
 
-  return session.user;
+  return { ...session.user, sessionId: session.id };
 }
 
 export function getDashboardPathForRole(role: Role): string {
