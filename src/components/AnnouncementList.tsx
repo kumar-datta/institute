@@ -17,7 +17,7 @@ export function AnnouncementList({
 }) {
   if (items.length === 0) {
     return (
-      <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+      <p className="rounded-panel border border-slate-300 bg-white p-6 text-sm text-slate-600">
         No announcements yet.
       </p>
     );
@@ -25,11 +25,11 @@ export function AnnouncementList({
   return (
     <ul className="space-y-3">
       {items.map((a) => (
-        <li key={a.id} className="rounded-2xl border border-slate-200 bg-white p-5">
+        <li key={a.id} className="rounded-panel border border-slate-300 bg-white p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="font-bold text-slate-900">{a.title}</h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-600">
                 {a.author.name}, {formatDate(a.createdAt)} · {AUDIENCE_LABEL[a.audience]}
                 {a.grade && `, ${a.grade.name}${a.section ? ` ${a.section.name}` : ""}`}
               </p>

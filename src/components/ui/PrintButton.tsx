@@ -1,7 +1,7 @@
 "use client";
 
 import { Printer } from "lucide-react";
-import { primaryButton } from "./Modal";
+import { primaryButton } from "./styles";
 
 export function PrintButton() {
   return (

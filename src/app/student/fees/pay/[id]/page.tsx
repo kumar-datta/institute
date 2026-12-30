@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { MonthList } from "@/components/AdvanceChoice";
 import { DemoPayment } from "@/components/DemoPayment";
-import { secondaryButton } from "@/components/ui/Modal";
+import { secondaryButton } from "@/components/ui/styles";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { studentFees } from "@/lib/fees";
@@ -24,19 +24,19 @@ export default async function DemoPaymentPage({ params }: { params: Promise<{ id
     : undefined;
 
   return (
-    <div className="mx-auto max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6">
-      <h1 className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-center text-lg font-bold text-amber-900">
+    <div className="mx-auto max-w-md space-y-5 rounded-panel border border-slate-300 bg-white p-6">
+      <h1 className="rounded-control border border-amber-300 bg-amber-50 px-4 py-3 text-center text-lg font-bold text-amber-900">
         Demo payment, no real money
       </h1>
       <dl className="space-y-2 text-sm">
         <div className="flex justify-between">
-          <dt className="text-slate-500">Student</dt>
+          <dt className="text-slate-600">Student</dt>
           <dd className="font-medium">
             {user.name} ({user.loginId})
           </dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-slate-500">Amount</dt>
+          <dt className="text-slate-600">Amount</dt>
           <dd className="text-xl font-bold">{formatPaise(order.amountPaise)}</dd>
         </div>
       </dl>
@@ -47,7 +47,7 @@ export default async function DemoPaymentPage({ params }: { params: Promise<{ id
         <DemoPayment orderId={order.id} />
       ) : (
         <div className="space-y-4">
-          <p role="status" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          <p role="status" className="rounded-control bg-red-50 px-4 py-3 text-sm text-red-700">
             This payment failed. Nothing was paid and your balance has not changed.
           </p>
           <Link href="/student/fees" className={secondaryButton}>

@@ -3,15 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Edit2, Plus, Trash2 } from "lucide-react";
-import {
-  FormError,
-  inputClass,
-  labelClass,
-  Modal,
-  primaryButton,
-  secondaryButton,
-  sendJson,
-} from "./ui/Modal";
+import { FormError, Modal, sendJson } from "./ui/Modal";
+import { inputClass, labelClass, primaryButton, secondaryButton } from "./ui/styles";
 
 type Source = "DRIVE" | "LOCAL" | "S3";
 
@@ -117,7 +110,7 @@ export function ContentManagerClient({
 
   return (
     <>
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
+      <div className="grid gap-3 rounded-panel border border-slate-300 bg-white p-4 sm:grid-cols-3">
         <label className={labelClass}>
           Board
           <select
@@ -159,9 +152,9 @@ export function ContentManagerClient({
         </label>
       </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6">
+      <section className="rounded-panel border border-slate-300 bg-white p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-slate-900">Textbooks</h2>
+          <h2 className="text-lg font-semibold text-navy-800">Textbooks</h2>
           <button
             type="button"
             onClick={() => open({ kind: "book", item: null })}
@@ -172,16 +165,16 @@ export function ContentManagerClient({
           </button>
         </div>
         {books.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-500">
+          <p className="mt-4 text-sm text-slate-600">
             No books yet. Students see “Textbook coming soon”.
           </p>
         ) : (
-          <ul className="mt-4 divide-y divide-slate-100">
+          <ul className="mt-4 divide-y divide-slate-200">
             {books.map((b) => (
               <li key={b.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-slate-900">{b.title}</div>
-                  <div className="truncate text-xs text-slate-500">
+                  <div className="truncate text-xs text-slate-600">
                     {SOURCE_NAME[b.source]}: {b.location}
                   </div>
                 </div>
@@ -196,9 +189,9 @@ export function ContentManagerClient({
         )}
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6">
+      <section className="rounded-panel border border-slate-300 bg-white p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-slate-900">Lessons</h2>
+          <h2 className="text-lg font-semibold text-navy-800">Lessons</h2>
           <button
             type="button"
             onClick={() => open({ kind: "lesson", item: null })}
@@ -209,18 +202,18 @@ export function ContentManagerClient({
           </button>
         </div>
         {lessons.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-500">
+          <p className="mt-4 text-sm text-slate-600">
             No lessons yet. Add them so students can take a test on one lesson.
           </p>
         ) : (
-          <ul className="mt-4 divide-y divide-slate-100">
+          <ul className="mt-4 divide-y divide-slate-200">
             {lessons.map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-slate-900">
                     {l.lessonNumber}. {l.title}
                   </div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-slate-600">
                     {l.textbookId ? bookTitle.get(l.textbookId) : "No book"}
                     {!l.summary && " · No summary, so AI questions will be general"}
                   </div>
@@ -290,7 +283,7 @@ export function ContentManagerClient({
                     defaultValue={editing.item?.location}
                     className={inputClass}
                   />
-                  <span className="mt-1 block font-normal text-slate-500">
+                  <span className="mt-1 block font-normal text-slate-600">
                     {LOCATION_HELP[source]}
                   </span>
                 </label>
@@ -346,7 +339,7 @@ export function ContentManagerClient({
                     defaultValue={editing.item?.summary}
                     className={inputClass}
                   />
-                  <span className="mt-1 block font-normal text-slate-500">
+                  <span className="mt-1 block font-normal text-slate-600">
                     The AI writes test questions from this, so list the main topics.
                   </span>
                 </label>
@@ -397,7 +390,7 @@ function RowButtons({
         type="button"
         onClick={onEdit}
         aria-label={`Edit ${name}`}
-        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+        className="rounded-control border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100"
       >
         <Edit2 className="h-3.5 w-3.5" />
       </button>
@@ -405,7 +398,7 @@ function RowButtons({
         type="button"
         onClick={onRemove}
         aria-label={`Remove ${name}`}
-        className="rounded-lg border border-slate-200 p-1.5 text-red-600 hover:bg-red-50"
+        className="rounded-control border border-slate-300 p-1.5 text-red-600 hover:bg-red-50"
       >
         <Trash2 className="h-3.5 w-3.5" />
       </button>

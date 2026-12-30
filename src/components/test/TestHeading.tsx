@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/Badge";
 import { BOARD_LABEL } from "@/lib/boards";
 
 export interface Heading {
@@ -19,23 +20,23 @@ export const CATEGORY_LABEL = {
 export function TestHeading({ heading }: { heading: Heading }) {
   return (
     <div>
-      <h1 className="text-lg font-bold text-slate-900">
+      <h1 className="text-lg font-semibold text-navy-800 sm:text-xl">
         {heading.subject}: {CATEGORY_LABEL[heading.category]}
       </h1>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-600">
         {BOARD_LABEL[heading.board]} · {heading.lessonLabel}
         {heading.topicFilter ? ` · Topic: ${heading.topicFilter}` : ""}
       </p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {heading.usesSample && (
-          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+          <Badge tone="warning">
             Sample questions, as the AI was not available
-          </span>
+          </Badge>
         )}
         {heading.generalLevel && (
-          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+          <Badge tone="warning">
             General class-level questions, not from the textbook
-          </span>
+          </Badge>
         )}
       </div>
     </div>

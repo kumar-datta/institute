@@ -19,7 +19,7 @@ export async function ContentPage({
     return (
       <div className="space-y-6">
         <PageHeader title="Books and lessons" />
-        <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        <p className="rounded-panel border border-slate-300 bg-white p-6 text-sm text-slate-600">
           You have no classes and subjects to manage yet. Please ask the Admin to assign them.
         </p>
       </div>

@@ -1,6 +1,7 @@
 import { Role } from "@prisma/client";
 import { requireRole } from "@/lib/auth";
 import { canSeeResults, manageableSubjects } from "@/lib/teacher-scope";
+import { TEACHER_TYPE_LABEL } from "@/lib/teacher-types";
 import { PortalShell } from "@/components/PortalShell";
 
 export default async function TeacherLayout({
@@ -21,9 +22,9 @@ export default async function TeacherLayout({
 
   return (
     <PortalShell
-      instituteName="Bala Edu Center"
       userName={user.name}
       roleLabel="Teacher"
+      detail={TEACHER_TYPE_LABEL[user.teacherProfile?.type ?? "OTHER"]}
       navItems={nav}
     >
       {children}

@@ -1,18 +1,18 @@
 import { formatPaise } from "@/lib/money";
 import { AdvanceOption, aheadLabel, MonthAmount, monthName } from "@/lib/tuition-math";
-import { inputClass, labelClass } from "./ui/Modal";
+import { inputClass, labelClass } from "./ui/styles";
 
 /** Lists the months a tuition payment covers, with the amount for each. */
 export function MonthList({ months, totalPaise }: { months: MonthAmount[]; totalPaise: number }) {
   return (
-    <dl className="w-full space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+    <dl className="w-full space-y-1.5 rounded-control border border-slate-300 bg-slate-50 p-4 text-sm text-slate-700">
       {months.map((m) => (
         <div key={m.month} className="flex justify-between gap-4 tabular-nums">
           <dt>{monthName(m.month)}</dt>
           <dd>{formatPaise(m.paise)}</dd>
         </div>
       ))}
-      <div className="flex justify-between gap-4 border-t border-slate-200 pt-1.5 font-bold text-slate-900 tabular-nums">
+      <div className="flex justify-between gap-4 border-t border-slate-300 pt-1.5 font-bold text-slate-900 tabular-nums">
         <dt>Total</dt>
         <dd>{formatPaise(totalPaise)}</dd>
       </div>

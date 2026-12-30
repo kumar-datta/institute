@@ -2,15 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  FormError,
-  inputClass,
-  labelClass,
-  Modal,
-  primaryButton,
-  secondaryButton,
-  sendJson,
-} from "./ui/Modal";
+import { FormError, Modal, sendJson } from "./ui/Modal";
+import { inputClass, labelClass, primaryButton, secondaryButton } from "./ui/styles";
 
 interface Option {
   id: string;
@@ -50,8 +43,8 @@ export function AnnouncementForm({
   }
 
   return (
-    <form onSubmit={post} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
-      <h2 className="text-base font-bold text-slate-900">New announcement</h2>
+    <form onSubmit={post} className="space-y-4 rounded-panel border border-slate-300 bg-white p-6">
+      <h2 className="text-lg font-semibold text-navy-800">New announcement</h2>
       <FormError message={error} />
       <label className={labelClass}>
         Title

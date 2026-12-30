@@ -18,7 +18,7 @@ export interface CourseForm {
   monthlyFee: string;
 }
 
-const input = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal";
+const input = "mt-1 w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm font-normal";
 const label = "block text-xs font-semibold text-slate-700";
 
 /** Course, joining date and what the student will be charged. */
@@ -37,7 +37,7 @@ export function CourseFields({
 }) {
   const tuition = value.courseType === "TUITION";
   return (
-    <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+    <div className="grid gap-4 rounded-control border border-slate-300 bg-slate-50 p-4 sm:grid-cols-2">
       <label className={label}>
         Course *
         <select
@@ -82,7 +82,7 @@ export function CourseFields({
         {tuition ? (
           <TuitionPreview value={value} fees={fees} today={today} isNew={isNew} />
         ) : fees?.yearlyPaise == null ? (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
+          <p className="rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
             Fee not set: this class has no yearly fee yet. The student can be added, but nothing is due
             until you set it on the dashboard.
           </p>
@@ -111,7 +111,7 @@ function TuitionPreview({
   if (!feePaise && value.monthlyFee.trim()) return "Enter the monthly fee in rupees.";
   if (!feePaise) {
     return (
-      <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
+      <p className="rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
         Fee not set: this class has no monthly fee yet. The student can be added, but nothing is
         charged until you set it on the dashboard or enter one here. Then every month since joining
         is charged.

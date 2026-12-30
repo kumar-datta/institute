@@ -15,6 +15,8 @@ import {
 import type { TeacherType } from "@prisma/client";
 import { TEACHER_TYPE_HELP, TEACHER_TYPE_LABEL } from "@/lib/teacher-types";
 import { TempPasswordModal } from "./TempPasswordModal";
+import { primaryButton, secondaryButton } from "@/components/ui/styles";
+import { Badge } from "@/components/ui/Badge";
 
 interface OptionItem {
   id: string;
@@ -270,18 +272,18 @@ export function AdminTeachersClient({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-semibold text-navy-800 sm:text-3xl">
             Teacher Management
           </h1>
           <p className="text-sm text-slate-600">
-            Add teachers, assign classes &amp; subjects, reset passwords, or
+            Add teachers, assign classes and subjects, reset passwords, or
             deactivate accounts.
           </p>
         </div>
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
+          className={primaryButton}
         >
           <UserPlus className="h-4 w-4" />
           Add Teacher
@@ -289,23 +291,25 @@ export function AdminTeachersClient({
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 rounded-panel border border-slate-300 bg-white p-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
           <input
+            aria-label="Search by name, employee ID, email, or phone"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, employee ID, email, or phone..."
-            className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-control border border-slate-300 py-2 pl-9 pr-3 text-sm"
           />
         </div>
         <select
+          aria-label="All Statuses"
           value={statusFilter}
           onChange={(e) =>
             setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")
           }
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="ALL">All Statuses</option>
           <option value="ACTIVE">Active</option>
@@ -314,9 +318,9 @@ export function AdminTeachersClient({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-panel border border-slate-300 bg-white">
         <table className="min-w-full divide-y divide-slate-200 text-sm">
-          <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <thead className="border-b border-slate-300 bg-navy-50 text-left text-xs font-semibold text-navy-800">
             <tr>
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Employee ID</th>
@@ -328,12 +332,12 @@ export function AdminTeachersClient({
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-200">
             {filteredTeachers.length === 0 ? (
               <tr>
                 <td
                   colSpan={8}
-                  className="px-4 py-8 text-center text-sm text-slate-500"
+                  className="px-4 py-8 text-center text-sm text-slate-600"
                 >
                   No teachers found matching your criteria.
                 </td>
@@ -344,12 +348,12 @@ export function AdminTeachersClient({
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">{t.name}</div>
                     {t.designation && (
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-slate-600">
                         {t.designation}
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-indigo-700">
+                  <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold tabular-nums text-navy-700">
                     {t.employeeId}
                   </td>
                   <td className="px-4 py-3 text-slate-600">{t.email || "—"}</td>
@@ -359,7 +363,7 @@ export function AdminTeachersClient({
                       {TEACHER_TYPE_LABEL[t.type]}
                     </div>
                     {t.type === "IN_CHARGE" && (
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-slate-600">
                         {grades.find((g) => g.id === t.inChargeGradeId)?.name}{" "}
                         {sections.find((s) => s.id === t.inChargeSectionId)?.name}
                       </div>
@@ -367,7 +371,7 @@ export function AdminTeachersClient({
                   </td>
                   <td className="px-4 py-3">
                     {t.assignments.length === 0 ? (
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-slate-600">
                         Not assigned
                       </span>
                     ) : (
@@ -375,7 +379,7 @@ export function AdminTeachersClient({
                         {t.assignments.map((a, idx) => (
                           <span
                             key={a.id ?? idx}
-                            className="rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700"
+                            className="rounded-control bg-navy-50 px-2 py-0.5 text-xs font-medium text-navy-700"
                           >
                             {a.gradeName} {a.sectionName} · {a.subjectName}
                           </span>
@@ -384,15 +388,9 @@ export function AdminTeachersClient({
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        t.status === "ACTIVE"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-slate-100 text-slate-500"
-                      }`}
-                    >
-                      {t.status}
-                    </span>
+                    <Badge tone={t.status === "ACTIVE" ? "good" : "neutral"}>
+                      {t.status === "ACTIVE" ? "Active" : "Inactive"}
+                    </Badge>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1.5">
@@ -400,7 +398,7 @@ export function AdminTeachersClient({
                         type="button"
                         onClick={() => openEditModal(t)}
                         title="Edit teacher"
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+                        className="rounded-control border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100"
                       >
                         <Edit2 className="h-3.5 w-3.5" />
                       </button>
@@ -408,7 +406,7 @@ export function AdminTeachersClient({
                         type="button"
                         onClick={() => handleResetPassword(t)}
                         title="Reset password"
-                        className="rounded-lg border border-slate-200 p-1.5 text-amber-600 hover:bg-amber-50"
+                        className="rounded-control border border-slate-300 p-1.5 text-amber-600 hover:bg-amber-50"
                       >
                         <KeyRound className="h-3.5 w-3.5" />
                       </button>
@@ -417,7 +415,7 @@ export function AdminTeachersClient({
                           type="button"
                           onClick={() => setConfirmTarget(t)}
                           title="Deactivate teacher"
-                          className="rounded-lg border border-slate-200 p-1.5 text-red-600 hover:bg-red-50"
+                          className="rounded-control border border-slate-300 p-1.5 text-red-600 hover:bg-red-50"
                         >
                           <UserX className="h-3.5 w-3.5" />
                         </button>
@@ -426,7 +424,7 @@ export function AdminTeachersClient({
                           type="button"
                           onClick={() => handleToggleStatus(t, "ACTIVE")}
                           title="Reactivate teacher"
-                          className="rounded-lg border border-slate-200 p-1.5 text-emerald-600 hover:bg-emerald-50"
+                          className="rounded-control border border-slate-300 p-1.5 text-emerald-600 hover:bg-emerald-50"
                         >
                           <UserCheck className="h-3.5 w-3.5" />
                         </button>
@@ -442,23 +440,23 @@ export function AdminTeachersClient({
 
       {/* Add / Edit Teacher Modal */}
       {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl my-8">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4 overflow-y-auto">
+          <div className="w-full max-w-xl rounded-panel border border-slate-300 bg-white p-6 shadow-lg my-8">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="text-lg font-semibold text-navy-800">
                 {editingTeacher ? "Edit Teacher" : "Add Teacher"}
               </h2>
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
+                className="rounded-control p-1 text-slate-600 hover:bg-slate-100"
+               aria-label="Close">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {formError && (
-              <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+              <div className="mt-3 rounded-control border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
                 {formError}
               </div>
             )}
@@ -466,64 +464,69 @@ export function AdminTeachersClient({
             <form onSubmit={handleSave} className="mt-4 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="teacher-full-name" className="block text-xs font-semibold text-slate-700">
                     Full Name *
                   </label>
                   <input
+                    id="teacher-full-name"
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="teacher-employee-id-editingteach" className="block text-xs font-semibold text-slate-700">
                     Employee ID {editingTeacher ? "(Login ID)" : "(Blank = auto)"}
                   </label>
                   <input
+                    id="teacher-employee-id-editingteach"
                     type="text"
                     disabled={Boolean(editingTeacher)}
                     value={employeeId}
                     onChange={(e) => setEmployeeId(e.target.value)}
                     placeholder="e.g. TCH-0001"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm disabled:bg-slate-100"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="teacher-email" className="block text-xs font-semibold text-slate-700">
                     Email
                   </label>
                   <input
+                    id="teacher-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="teacher-phone" className="block text-xs font-semibold text-slate-700">
                     Phone
                   </label>
                   <input
+                    id="teacher-phone"
                     type="text"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700">
+                <label htmlFor="teacher-designation" className="block text-xs font-semibold text-slate-700">
                   Designation
                 </label>
                 <input
+                  id="teacher-designation"
                   type="text"
                   value={designation}
                   onChange={(e) => setDesignation(e.target.value)}
                   placeholder="e.g. Senior Mathematics Teacher"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                 />
               </div>
 
@@ -538,7 +541,7 @@ export function AdminTeachersClient({
                   id="teacher-type"
                   value={type}
                   onChange={(e) => setType(e.target.value as TeacherType)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
                   {Object.entries(TEACHER_TYPE_LABEL).map(([value, label]) => (
                     <option key={value} value={value}>
@@ -546,7 +549,7 @@ export function AdminTeachersClient({
                     </option>
                   ))}
                 </select>
-                <p className="mt-1 text-xs text-slate-500">{TEACHER_TYPE_HELP[type]}</p>
+                <p className="mt-1 text-xs text-slate-600">{TEACHER_TYPE_HELP[type]}</p>
               </div>
 
               {type === "IN_CHARGE" && (
@@ -556,7 +559,7 @@ export function AdminTeachersClient({
                     required
                     value={inChargeGradeId}
                     onChange={(e) => setInChargeGradeId(e.target.value)}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="">In charge of class</option>
                     {grades.map((g) => (
@@ -570,7 +573,7 @@ export function AdminTeachersClient({
                     required
                     value={inChargeSectionId}
                     onChange={(e) => setInChargeSectionId(e.target.value)}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="">Section</option>
                     {sections.map((s) => (
@@ -586,12 +589,12 @@ export function AdminTeachersClient({
               <div>
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">
-                    Assign Classes &amp; Subjects (Optional)
+                    Assign Classes and Subjects (Optional)
                   </label>
                   <button
                     type="button"
                     onClick={addAssignmentRow}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-navy-600 hover:text-navy-700"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Assignment
@@ -603,6 +606,7 @@ export function AdminTeachersClient({
                     {assignments.map((row, idx) => (
                       <div key={idx} className="flex items-center gap-2">
                         <select
+                          aria-label="Class"
                           value={row.gradeId}
                           onChange={(e) => {
                             const next = [...assignments];
@@ -615,7 +619,7 @@ export function AdminTeachersClient({
                             next[idx] = { ...row, gradeId, subjectId };
                             setAssignments(next);
                           }}
-                          className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                          className="flex-1 rounded-control border border-slate-300 px-2 py-1.5 text-xs"
                         >
                           {grades.map((g) => (
                             <option key={g.id} value={g.id}>
@@ -624,13 +628,14 @@ export function AdminTeachersClient({
                           ))}
                         </select>
                         <select
+                          aria-label="Section"
                           value={row.sectionId}
                           onChange={(e) => {
                             const next = [...assignments];
                             next[idx] = { ...row, sectionId: e.target.value };
                             setAssignments(next);
                           }}
-                          className="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                          className="w-24 rounded-control border border-slate-300 px-2 py-1.5 text-xs"
                         >
                           {sections.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -639,13 +644,14 @@ export function AdminTeachersClient({
                           ))}
                         </select>
                         <select
+                          aria-label="Subject"
                           value={row.subjectId}
                           onChange={(e) => {
                             const next = [...assignments];
                             next[idx] = { ...row, subjectId: e.target.value };
                             setAssignments(next);
                           }}
-                          className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                          className="flex-1 rounded-control border border-slate-300 px-2 py-1.5 text-xs"
                         >
                           {subjectsOf(row.gradeId).map((sub) => (
                             <option key={sub.id} value={sub.id}>
@@ -660,7 +666,7 @@ export function AdminTeachersClient({
                               prev.filter((_, i) => i !== idx)
                             )
                           }
-                          className="rounded-lg p-1 text-red-500 hover:bg-red-50"
+                          className="rounded-control p-1 text-red-500 hover:bg-red-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -674,14 +680,14 @@ export function AdminTeachersClient({
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className={secondaryButton}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  className={primaryButton}
                 >
                   {saving
                     ? "Saving..."
@@ -697,8 +703,8 @@ export function AdminTeachersClient({
 
       {/* Deactivate Confirmation Modal */}
       {confirmTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-panel border border-slate-300 bg-white p-6 shadow-lg">
             <h3 className="text-lg font-bold text-slate-900">
               Deactivate Teacher Account?
             </h3>
@@ -712,14 +718,14 @@ export function AdminTeachersClient({
               <button
                 type="button"
                 onClick={() => setConfirmTarget(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className={secondaryButton}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => handleToggleStatus(confirmTarget, "INACTIVE")}
-                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+                className="rounded-control bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
               >
                 Deactivate
               </button>

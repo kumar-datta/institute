@@ -8,6 +8,7 @@ import { requireRole } from "@/lib/auth";
 import { BOARD_LABEL } from "@/lib/boards";
 import { prisma } from "@/lib/db";
 import { formatDate, formatDateTime } from "@/lib/time";
+import { primaryButton } from "@/components/ui/styles";
 
 const TREND_TESTS = 20;
 
@@ -31,15 +32,15 @@ export default async function StudentHistoryPage() {
       <PageHeader title="My results" back={{ href: "/student", label: "Back to Dashboard" }}>
         <Link
           href="/student/prepare"
-          className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          className={primaryButton}
         >
           Take a new test
         </Link>
       </PageHeader>
 
       {marked.length >= 2 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="mb-5 text-base font-bold text-slate-900">
+        <section className="rounded-panel border border-slate-300 bg-white p-6">
+          <h2 className="mb-5 text-lg font-semibold text-navy-800">
             Scores in your last {marked.length} tests
           </h2>
           <ScoreTrend
@@ -54,9 +55,9 @@ export default async function StudentHistoryPage() {
         </section>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-panel border border-slate-300 bg-white">
         <table className="min-w-full divide-y divide-slate-200 text-sm">
-          <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500">
+          <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
             <tr>
               <th className="px-4 py-3">Date</th>
               <th className="px-4 py-3">Board</th>
@@ -69,17 +70,17 @@ export default async function StudentHistoryPage() {
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-200">
             {tests.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-slate-600">
                   You have not taken a test yet.
                 </td>
               </tr>
             )}
             {tests.map((t) => (
               <tr key={t.id}>
-                <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
                   {formatDateTime(t.submittedAt ?? t.createdAt)}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-slate-600">{BOARD_LABEL[t.board]}</td>
@@ -101,7 +102,7 @@ export default async function StudentHistoryPage() {
                 <td className="px-4 py-3 text-right">
                   <Link
                     href={`/student/assessments/${t.id}`}
-                    className="whitespace-nowrap text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                    className="whitespace-nowrap text-xs font-semibold text-navy-600 hover:text-navy-700"
                   >
                     {t.status === "READY"
                       ? "Start"

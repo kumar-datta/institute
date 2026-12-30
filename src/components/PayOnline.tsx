@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdvanceOption } from "@/lib/tuition-math";
 import { AdvanceChoice } from "./AdvanceChoice";
-import { FormError, inputClass, labelClass, primaryButton, sendJson } from "./ui/Modal";
+import { FormError, sendJson } from "./ui/Modal";
+import { inputClass, labelClass, primaryButton } from "./ui/styles";
 
 export function PayOnline({
   duePaise,

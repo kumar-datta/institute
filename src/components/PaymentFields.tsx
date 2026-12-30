@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { StudentFees } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
 import { AdvanceChoice } from "./AdvanceChoice";
-import { inputClass, labelClass } from "./ui/Modal";
+import { inputClass, labelClass } from "./ui/styles";
 
 /** The fields for a payment at the office, inside a form that sends them by name. */
 export function PaymentFields({

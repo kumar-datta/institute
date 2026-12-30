@@ -12,15 +12,8 @@ import { monthName } from "@/lib/tuition-math";
 import { ClassFees } from "./ClassFees";
 import { PaymentFields } from "./PaymentFields";
 import { EmailInfo, ReminderPanel, ReminderRow } from "./ReminderPanel";
-import {
-  FormError,
-  inputClass,
-  labelClass,
-  Modal,
-  primaryButton,
-  secondaryButton,
-  sendJson,
-} from "./ui/Modal";
+import { FormError, Modal, sendJson } from "./ui/Modal";
+import { inputClass, labelClass, primaryButton, secondaryButton } from "./ui/styles";
 
 interface PaymentRow {
   id: string;
@@ -47,10 +40,10 @@ const COURSE_CHOICES: [CourseFilter, string][] = [
   ["full", "Full-time"],
   ["tuition", "Tuition"],
 ];
-const selectClass = "rounded-xl border border-slate-300 bg-white px-3 py-2";
+const selectClass = "rounded-control border border-slate-300 bg-white px-3 py-2";
 const th = "px-4 py-3 font-semibold";
 const td = "px-4 py-3";
-const linkButton = "text-xs font-semibold text-indigo-600 hover:text-indigo-700";
+const linkButton = "text-xs font-semibold text-navy-600 hover:text-navy-700";
 
 export function FeesClient({
   today,
@@ -171,7 +164,7 @@ export function FeesClient({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+        <div role="tablist" className="flex flex-wrap gap-1 rounded-control bg-slate-100 p-1">
           {(Object.keys(TABS) as (keyof typeof TABS)[]).map((key) => (
             <button
               key={key}
@@ -179,8 +172,8 @@ export function FeesClient({
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className={`rounded-lg px-4 py-1.5 text-sm font-semibold ${
-                tab === key ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
+              className={`rounded-control px-4 py-1.5 text-sm font-semibold ${
+                tab === key ? "bg-white text-navy-700" : "text-slate-600"
               }`}
             >
               {TABS[key]}
@@ -194,15 +187,15 @@ export function FeesClient({
       </div>
 
       {withoutPlan.length > 0 && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p className="rounded-control border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           No fee is set for {withoutPlan.join(", ")}, so its students show no dues. Set it under
           Class fees.
         </p>
       )}
 
       {tab === "dues" && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center gap-4 border-b border-slate-200 p-4 text-sm">
+        <section className="overflow-hidden rounded-panel border border-slate-300 bg-white">
+          <div className="flex flex-wrap items-center gap-4 border-b border-slate-300 p-4 text-sm">
             <select
               aria-label="Class"
               value={gradeId}
@@ -231,7 +224,7 @@ export function FeesClient({
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
+              <thead className="border-b border-slate-300 bg-navy-50 text-xs text-navy-800">
                 <tr>
                   <th className={th}>Student</th>
                   <th className={th}>Class</th>
@@ -245,10 +238,10 @@ export function FeesClient({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
+              <tbody className="divide-y divide-slate-200 tabular-nums">
                 {shown.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={8} className="px-4 py-8 text-center text-slate-600">
                       No students to show.
                     </td>
                   </tr>
@@ -257,20 +250,20 @@ export function FeesClient({
                   <tr key={s.id}>
                     <td className={td}>
                       <div className="font-semibold text-slate-900">{s.name}</div>
-                      <div className="font-mono text-xs text-slate-500">{s.loginId}</div>
+                      <div className="text-xs tabular-nums text-slate-600">{s.loginId}</div>
                     </td>
                     <td className={`${td} whitespace-nowrap`}>
                       {s.gradeName} {s.sectionName}
                     </td>
-                    <td className={td}>{s.courseType === "TUITION" ? "Tuition" : "Full-time"}</td>
-                    <td className={`${td} text-right`}>
+                    <td className={`${td} whitespace-nowrap`}>{s.courseType === "TUITION" ? "Tuition" : "Full-time"}</td>
+                    <td className={`${td} min-w-44 text-right`}>
                       {s.planPaise !== null
                         ? formatPaise(s.planPaise)
                         : s.monthlyPaise !== null
                         ? `${formatPaise(s.monthlyPaise)} a month`
                         : "Fee not set"}
                       {s.chargedPaise > 0 && (
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-600">
                           {formatPaise(s.chargedPaise)} tuition charged so far
                         </div>
                       )}
@@ -281,7 +274,7 @@ export function FeesClient({
                     <td className={`${td} text-right`}>
                       {formatPaise(s.paidPaise)}
                       {s.creditPaise > 0 && (
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-600">
                           {formatPaise(s.creditPaise)}{" "}
                           {s.paidThrough
                             ? `paid ahead to ${monthName(s.paidThrough)}`
@@ -306,7 +299,7 @@ export function FeesClient({
                         type="button"
                         onClick={() => openPayment(s)}
                         disabled={s.duePaise === 0 && s.advance.length === 0}
-                        className={`${linkButton} disabled:text-slate-500`}
+                        className={`${linkButton} disabled:text-slate-600`}
                       >
                         Record payment
                       </button>
@@ -320,13 +313,13 @@ export function FeesClient({
       )}
 
       {tab === "dues" && inactiveCredits.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">
+        <section className="rounded-panel border border-slate-300 bg-white p-4 text-sm">
           <h2 className="font-bold text-slate-900">Advance credit of inactive students</h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-600">
             It is used for tuition if the student returns. To give the money back, reverse the
             payment under Payments.
           </p>
-          <ul className="mt-3 divide-y divide-slate-100">
+          <ul className="mt-3 divide-y divide-slate-200">
             {inactiveCredits.map((s) => (
               <li key={s.id} className="flex justify-between gap-4 py-2">
                 <span>
@@ -340,8 +333,8 @@ export function FeesClient({
       )}
 
       {tab === "payments" && (
-        <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center gap-4 border-b border-slate-200 p-4 text-sm">
+        <section className="overflow-x-auto rounded-panel border border-slate-300 bg-white">
+          <div className="flex flex-wrap items-center gap-4 border-b border-slate-300 p-4 text-sm">
             <select
               aria-label="How it was paid"
               value={paid}
@@ -359,11 +352,11 @@ export function FeesClient({
             </span>
           </div>
           <table className="min-w-full text-left text-sm">
-            <caption className="px-4 py-3 text-left text-xs text-slate-500">
+            <caption className="px-4 py-3 text-left text-xs text-slate-600">
               Showing the latest {payments.length}. Mistakes are corrected by a reversing entry, so
               nothing is ever deleted.
             </caption>
-            <thead className="bg-slate-50 text-xs text-slate-500">
+            <thead className="border-b border-slate-300 bg-navy-50 text-xs text-navy-800">
               <tr>
                 <th className={th}>Date</th>
                 <th className={th}>Receipt</th>
@@ -376,7 +369,7 @@ export function FeesClient({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 tabular-nums">
+            <tbody className="divide-y divide-slate-200 tabular-nums">
               {payments.map((p) => (
                 <tr key={p.id}>
                   <td className={`${td} whitespace-nowrap`}>{p.date}</td>
@@ -384,18 +377,18 @@ export function FeesClient({
                     <Link href={`/admin/fees/receipt/${p.id}`} className={linkButton}>
                       {p.receiptNo}
                     </Link>
-                    {p.status && <div className="text-xs text-slate-500">{p.status}</div>}
+                    {p.status && <div className="text-xs text-slate-600">{p.status}</div>}
                   </td>
                   <td className={td}>
                     <div className="font-semibold text-slate-900">{p.studentName}</div>
-                    <div className="font-mono text-xs text-slate-500">{p.loginId}</div>
+                    <div className="text-xs tabular-nums text-slate-600">{p.loginId}</div>
                   </td>
                   <td className={td}>{p.paidFor}</td>
                   <td className={td}>{p.method}</td>
                   <td className={`${td} text-right font-semibold`}>
                     {formatPaise(p.amountPaise)}
                     {p.amountPaise !== p.fullAmountPaise && (
-                      <div className="text-xs font-normal text-slate-500">
+                      <div className="text-xs font-normal text-slate-600">
                         of {formatPaise(p.fullAmountPaise)}
                       </div>
                     )}

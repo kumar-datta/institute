@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Role } from "@prisma/client";
-import { BookOpen, ClipboardList } from "lucide-react";
+import { LinkCard } from "@/components/ui/LinkCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { requireRole } from "@/lib/auth";
 import { BOARD_LABEL, parseBoard } from "@/lib/boards";
 import { prisma } from "@/lib/db";
 import { studentContentWhere, studentSubjects } from "@/lib/student-content";
+import { primaryButton } from "@/components/ui/styles";
 
 export default async function StudentBoardPage({
   params,
@@ -39,9 +40,8 @@ export default async function StudentBoardPage({
       >
         <Link
           href={`/student/prepare?board=${board.toLowerCase()}`}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          className={primaryButton}
         >
-          <ClipboardList className="h-4 w-4" />
           Take a test
         </Link>
       </PageHeader>
@@ -49,19 +49,12 @@ export default async function StudentBoardPage({
         {subjects.map((s) => {
           const n = bookCount.get(s.id) ?? 0;
           return (
-            <Link
+            <LinkCard
               key={s.id}
               href={`/student/subjects/${s.id}?board=${board.toLowerCase()}`}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-400"
-            >
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
-                <BookOpen className="h-5 w-5" />
-              </div>
-              <h2 className="mt-4 font-bold text-slate-900">{s.name}</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                {n === 0 ? "Textbook coming soon" : `${n} textbook${n > 1 ? "s" : ""}`}
-              </p>
-            </Link>
+              title={s.name}
+              description={n === 0 ? "Textbook coming soon" : `${n} textbook${n > 1 ? "s" : ""}`}
+            />
           );
         })}
       </div>

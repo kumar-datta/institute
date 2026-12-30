@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
-import { FormError, primaryButton, secondaryButton, sendJson } from "@/components/ui/Modal";
+import { FormError, sendJson } from "@/components/ui/Modal";
+import { primaryButton, secondaryButton } from "@/components/ui/styles";
 import { enterFullScreen, leaveFullScreen } from "./full-screen";
 import { Heading, TestHeading } from "./TestHeading";
 
@@ -42,9 +42,9 @@ export function TestRules({
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6">
+    <div className="mx-auto max-w-2xl space-y-5 rounded-panel border border-slate-300 bg-white p-6">
       <TestHeading heading={heading} />
-      <div className="flex gap-6 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+      <div className="flex gap-6 rounded-control bg-navy-50 px-4 py-3 text-sm text-navy-900">
         <span>
           <strong>{questionCount}</strong> question{questionCount === 1 ? "" : "s"}
         </span>
@@ -53,11 +53,10 @@ export function TestRules({
         </span>
       </div>
       <div>
-        <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-          <ShieldCheck className="h-5 w-5 text-indigo-600" />
+        <h2 className="text-lg font-semibold text-navy-800">
           Rules for this test
         </h2>
-        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-base text-slate-700">
           <li>
             The test opens in full screen, then the timer starts. It cannot be paused.
           </li>
@@ -78,12 +77,12 @@ export function TestRules({
           <li>You can submit only once. We record how the test ended.</li>
         </ul>
       </div>
-      <label className="flex items-start gap-2.5 text-sm text-slate-800">
+      <label className="flex items-start gap-2.5 text-base font-semibold text-slate-900">
         <input
           type="checkbox"
           checked={agreed}
           onChange={(e) => setAgreed(e.target.checked)}
-          className="mt-0.5 h-4 w-4"
+          className="mt-1 h-4 w-4 accent-navy-600"
         />
         I have read the rules and I am ready.
       </label>

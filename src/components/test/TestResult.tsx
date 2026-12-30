@@ -29,13 +29,13 @@ export function TestResult({
     <div className="space-y-6">
       <Link
         href="/student/history"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-600 hover:text-navy-700"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         My results
       </Link>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-slate-300 bg-white p-6">
         <div>
           <TestHeading heading={heading} />
           <p className="mt-2 text-sm text-slate-600">
@@ -44,8 +44,8 @@ export function TestResult({
           </p>
         </div>
         {marked && (
-          <div className="text-right">
-            <div className="text-3xl font-extrabold text-indigo-700">{test.percentage}%</div>
+          <div className="sm:text-right">
+            <div className="text-3xl font-semibold text-navy-700">{test.percentage}%</div>
             <div className="text-sm text-slate-600">
               {formatMarks(test.totalScore)} of {formatMarks(test.maxScore)} marks
             </div>
@@ -57,13 +57,13 @@ export function TestResult({
       {!marked && <MarkingStatus testId={test.id} marking={test.markingStatus === "MARKING"} />}
 
       {marked && report && (
-        <section className="space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-6">
+        <section className="space-y-4 rounded-panel border border-navy-200 bg-navy-50 p-6">
           <div className="grid gap-4 text-sm sm:grid-cols-3">
             <TopicList title="Strong topics" topics={report.strongTopics} empty="None yet" />
             <TopicList title="Nearly there" topics={report.averageTopics} empty="None" />
             <TopicList title="Weak topics" topics={report.weakTopics} empty="None" />
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
+          <div className="rounded-control border border-slate-300 bg-white p-4 text-sm">
             <h2 className="font-semibold text-slate-900">What to do next</h2>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">
               {report.recommendations.map((r) => (
@@ -83,8 +83,8 @@ export function TestResult({
 
 function TopicList({ title, topics, empty }: { title: string; topics: string[]; empty: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <h2 className="text-xs font-semibold text-slate-500">{title}</h2>
+    <div className="rounded-control border border-slate-300 bg-white p-4">
+      <h2 className="text-xs font-semibold text-slate-600">{title}</h2>
       <p className="mt-1 text-slate-900">{topics.length > 0 ? topics.join(", ") : empty}</p>
     </div>
   );
@@ -106,8 +106,8 @@ function QuestionResult({
     q.aiFeedbackJson
   );
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+    <section className="rounded-panel border border-slate-300 bg-white p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <span>
           Question {number} · {q.topic}
         </span>
@@ -129,7 +129,7 @@ function QuestionResult({
           </span>
         )}
       </div>
-      <h2 className="mt-2 text-base font-semibold text-slate-900">{q.prompt}</h2>
+      <h2 className="mt-2 font-sans text-base font-semibold text-slate-900">{q.prompt}</h2>
       <AnswerComparison q={q} category={category} />
       {category !== "DESCRIPTIVE" && q.explanation && (
         <p className="mt-3 text-sm text-slate-700">
@@ -173,15 +173,15 @@ function AnswerComparison({
       parseJson<{ mapping?: Record<string, string> }>(q.studentAnswerJson)?.mapping ?? {};
     return (
       <div className="mt-4 overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
-          <thead className="text-xs text-slate-500">
+        <table className="wrap-first min-w-full text-left text-sm">
+          <thead className="text-xs text-slate-600">
             <tr>
               <th className="py-1.5 pr-4 font-semibold">Item</th>
               <th className="py-1.5 pr-4 font-semibold">Your answer</th>
               <th className="py-1.5 font-semibold">Right answer</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-200">
             {Object.entries(expected).map(([left, right]) => (
               <tr key={left}>
                 <td className="py-2 pr-4 font-medium text-slate-900">{left}</td>
@@ -217,13 +217,13 @@ function AnswerComparison({
   }
   return (
     <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-      <div className="rounded-xl bg-slate-50 p-3">
-        <dt className="text-xs font-semibold text-slate-500">Your answer</dt>
+      <div className="rounded-control bg-slate-50 p-3">
+        <dt className="text-xs font-semibold text-slate-600">Your answer</dt>
         <dd className="mt-1 whitespace-pre-wrap break-words text-slate-900">
           {yours || "Not answered"}
         </dd>
       </div>
-      <div className="rounded-xl bg-emerald-50 p-3">
+      <div className="rounded-control bg-emerald-50 p-3">
         <dt className="text-xs font-semibold text-emerald-800">
           {category === "MCQ" ? "Right answer" : "Model answer"}
         </dt>

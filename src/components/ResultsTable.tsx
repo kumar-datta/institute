@@ -22,21 +22,21 @@ export function ResultsTable({
   );
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="flex flex-wrap gap-3 border-b border-slate-200 p-4">
+    <section className="overflow-hidden rounded-panel border border-slate-300 bg-white">
+      <div className="flex flex-wrap gap-3 border-b border-slate-300 p-4">
         <input
           type="search"
           aria-label="Search students"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search name or ID"
-          className="min-w-48 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          className="min-w-48 flex-1 rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
         />
         <select
           aria-label="Class"
           value={gradeId}
           onChange={(e) => setGradeId(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="">All classes</option>
           {grades.map(([id, name]) => (
@@ -48,7 +48,7 @@ export function ResultsTable({
       </div>
       <div className="overflow-x-auto">
         <table className="min-w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500">
+          <thead className="border-b border-slate-300 bg-navy-50 text-xs text-navy-800">
             <tr>
               <th className="px-4 py-3 font-semibold">Student</th>
               <th className="px-4 py-3 font-semibold">Class</th>
@@ -56,10 +56,10 @@ export function ResultsTable({
               <th className="px-4 py-3 text-right font-semibold">Average</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 tabular-nums">
+          <tbody className="divide-y divide-slate-200 tabular-nums">
             {shown.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={4} className="px-4 py-8 text-center text-slate-600">
                   No students to show.
                 </td>
               </tr>
@@ -69,11 +69,11 @@ export function ResultsTable({
                 <td className="px-4 py-3">
                   <Link
                     href={`${basePath}/${s.id}`}
-                    className="font-semibold text-indigo-700 hover:text-indigo-800"
+                    className="font-semibold text-navy-700 hover:text-navy-800"
                   >
                     {s.name}
                   </Link>
-                  <div className="font-mono text-xs text-slate-500">{s.loginId}</div>
+                  <div className="text-xs tabular-nums text-slate-600">{s.loginId}</div>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3">
                   {s.gradeName} {s.sectionName}

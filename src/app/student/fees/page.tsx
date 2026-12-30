@@ -9,6 +9,7 @@ import { formatPaise } from "@/lib/money";
 import { paymentGateway } from "@/lib/payment-gateway";
 import { academicYear, formatDate, monthKey } from "@/lib/time";
 import { COURSE_LABEL, explainAmount, monthName } from "@/lib/tuition-math";
+import { Badge } from "@/components/ui/Badge";
 
 const MONTHS_SHOWN = 24;
 const th = "px-4 py-3 font-semibold";
@@ -71,16 +72,16 @@ export default async function StudentFeesPage() {
         back={{ href: "/student", label: "Back to Dashboard" }}
       />
       {notSet && (
-        <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        <p className="rounded-panel border border-slate-300 bg-white p-6 text-sm text-slate-600">
           The fee for your class has not been set yet.
         </p>
       )}
       {fees && (!notSet || fees.duePaise > 0) && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+        <section className="rounded-panel border border-slate-300 bg-white p-6">
           <dl className="grid grid-cols-2 gap-4 text-sm sm:flex sm:flex-wrap sm:justify-between">
             {figures.map(([label, value]) => (
               <div key={label}>
-                <dt className="text-slate-500">{label}</dt>
+                <dt className="text-slate-600">{label}</dt>
                 <dd className="mt-1 text-xl font-bold text-slate-900">{value}</dd>
               </div>
             ))}
@@ -93,7 +94,7 @@ export default async function StudentFeesPage() {
             </p>
           )}
           {canPay && (
-            <div className="mt-5 space-y-3 border-t border-slate-100 pt-5 text-sm text-slate-600">
+            <div className="mt-5 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-600">
               {paymentGateway() && (
                 <PayOnline
                   key={`${fees.duePaise}-${fees.creditPaise}`}
@@ -108,26 +109,26 @@ export default async function StudentFeesPage() {
       )}
 
       {charges.length > 0 && (
-        <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <h2 className="px-4 pt-4 text-base font-bold text-slate-900">Monthly tuition</h2>
-          <p className="px-4 pb-3 text-xs text-slate-500">
+        <section className="overflow-x-auto rounded-panel border border-slate-300 bg-white">
+          <h2 className="px-4 pt-4 text-lg font-semibold text-navy-800">Monthly tuition</h2>
+          <p className="px-4 pb-3 text-xs text-slate-600">
             The joining month is charged for the days left, counting 30 days in a month.
           </p>
           <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-500">
+            <thead className="border-b border-slate-300 bg-navy-50 text-xs text-navy-800">
               <tr>
                 <th className={th}>Month</th>
                 <th className={th}>How it is worked out</th>
                 <th className={`${th} text-right`}>Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 tabular-nums">
+            <tbody className="divide-y divide-slate-200 tabular-nums">
               {charges.map((c) => (
                 <tr key={c.id}>
                   <td className="whitespace-nowrap px-4 py-3">{monthName(c.month)}
                     {c.month > thisMonth && (
-                      <span className="mt-1 block w-fit rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                        Paid ahead
+                      <span className="mt-1 block">
+                        <Badge tone="good">Paid ahead</Badge>
                       </span>
                     )}
                   </td>
@@ -142,10 +143,10 @@ export default async function StudentFeesPage() {
         </section>
       )}
 
-      <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-        <h2 className="px-4 py-4 text-base font-bold text-slate-900">Payments</h2>
+      <section className="overflow-x-auto rounded-panel border border-slate-300 bg-white">
+        <h2 className="px-4 py-4 text-lg font-semibold text-navy-800">Payments</h2>
         <table className="min-w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500">
+          <thead className="border-b border-slate-300 bg-navy-50 text-xs text-navy-800">
             <tr>
               <th className={th}>Date</th>
               <th className={th}>Receipt</th>
@@ -153,10 +154,10 @@ export default async function StudentFeesPage() {
               <th className={`${th} text-right`}>Amount</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 tabular-nums">
+          <tbody className="divide-y divide-slate-200 tabular-nums">
             {payments.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={4} className="px-4 py-8 text-center text-slate-600">
                   No payments yet.
                 </td>
               </tr>
@@ -167,14 +168,14 @@ export default async function StudentFeesPage() {
                 <td className="px-4 py-3">
                   <Link
                     href={`/student/fees/receipt/${p.id}`}
-                    className="font-semibold text-indigo-600 hover:text-indigo-700"
+                    className="font-semibold text-navy-600 hover:text-navy-700"
                   >
                     {p.receiptNo}
                   </Link>
                   {p.reverses && (
-                    <div className="text-xs text-slate-500">Reverses {p.reverses.receiptNo}</div>
+                    <div className="text-xs text-slate-600">Reverses {p.reverses.receiptNo}</div>
                   )}
-                  {p.reversedBy && <div className="text-xs text-slate-500">Reversed</div>}
+                  {p.reversedBy && <div className="text-xs text-slate-600">Reversed</div>}
                 </td>
                 <td className="px-4 py-3">{METHOD_LABEL[p.method]}</td>
                 <td className="px-4 py-3 text-right font-semibold">{formatPaise(p.amountPaise)}</td>

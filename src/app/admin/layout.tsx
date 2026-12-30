@@ -22,9 +22,9 @@ export default async function AdminLayout({
 
   return (
     <PortalShell
-      instituteName="Bala Edu Center"
       userName={user.name}
       roleLabel="Admin"
+      detail="School office"
       navItems={ADMIN_NAV}
     >
       {children}

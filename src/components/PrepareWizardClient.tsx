@@ -138,12 +138,12 @@ export function PrepareWizardClient({
         <div>
           <Link
             href="/student"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-600 hover:text-navy-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Dashboard
           </Link>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+          <h1 className="mt-2 text-2xl font-semibold text-navy-800 sm:text-3xl">
             Practice tests
           </h1>
           <p className="text-sm text-slate-600">
@@ -152,7 +152,7 @@ export function PrepareWizardClient({
         </div>
         <Link
           href="/student/history"
-          className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex items-center justify-center rounded-control border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           My results
         </Link>
@@ -161,15 +161,15 @@ export function PrepareWizardClient({
       {error && (
         <div
           role="alert"
-          className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-panel border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
           {error}
         </div>
       )}
 
       {/* Step 1: Question Category */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-bold text-slate-900">
+      <section className="rounded-panel border border-slate-300 bg-white p-6">
+        <h2 className="text-lg font-semibold text-navy-800">
           Step 1: Question type
         </h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -203,28 +203,28 @@ export function PrepareWizardClient({
                 key={item.id}
                 type="button"
                 onClick={() => setCategory(item.id)}
-                className={`flex flex-col items-start rounded-2xl border p-4 text-left transition ${
+                className={`flex flex-col items-start rounded-panel border p-4 text-left ${
                   selected
-                    ? "border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20"
-                    : "border-slate-200 hover:border-indigo-300"
+                    ? "border-navy-600 bg-navy-50/60 ring-2 ring-navy-500/20"
+                    : "border-slate-300 hover:border-navy-300"
                 }`}
               >
                 <div className="flex w-full items-center justify-between">
                   <Icon
                     className={`h-5 w-5 ${
-                      selected ? "text-indigo-600" : "text-slate-500"
+                      selected ? "text-navy-600" : "text-slate-600"
                     }`}
                   />
                   {selected && (
-                    <CheckCircle2 className="h-5 w-5 text-indigo-600" />
+                    <CheckCircle2 className="h-5 w-5 text-navy-600" />
                   )}
                 </div>
                 <div className="mt-3 font-bold text-slate-900">{item.title}</div>
-                <div className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600">
+                <div className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-navy-600">
                   <Clock className="h-3 w-3" />
                   {item.time}
                 </div>
-                <p className="mt-1.5 text-xs text-slate-500">{item.desc}</p>
+                <p className="mt-1.5 text-xs text-slate-600">{item.desc}</p>
               </button>
             );
           })}
@@ -232,8 +232,8 @@ export function PrepareWizardClient({
       </section>
 
       {/* Step 2: Subject & Lesson */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-bold text-slate-900">
+      <section className="rounded-panel border border-slate-300 bg-white p-6">
+        <h2 className="text-lg font-semibold text-navy-800">
           Step 2: Board, subject and lesson
         </h2>
         <div role="group" aria-label="Board" className="mt-4 flex flex-wrap gap-3">
@@ -243,10 +243,10 @@ export function PrepareWizardClient({
               type="button"
               aria-pressed={board === b}
               onClick={() => chooseBoard(b)}
-              className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+              className={`rounded-control border px-4 py-2 text-sm font-semibold ${
                 board === b
-                  ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                  : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                  ? "border-navy-600 bg-navy-50 text-navy-700"
+                  : "border-slate-300 text-slate-700 hover:bg-slate-50"
               }`}
             >
               {BOARD_LABEL[b]}
@@ -255,16 +255,17 @@ export function PrepareWizardClient({
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="test-subject" className="block text-xs font-semibold text-slate-700">
               Subject
             </label>
             <select
+              id="test-subject"
               value={subjectId}
               onChange={(e) => {
                 setSubjectId(e.target.value);
                 setLessonId("ALL");
               }}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
+              className="mt-1.5 w-full rounded-control border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
             >
               {subjects.map((sub) => (
                 <option key={sub.id} value={sub.id}>
@@ -274,14 +275,15 @@ export function PrepareWizardClient({
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="test-lesson-loadinglessons" className="block text-xs font-semibold text-slate-700">
               Lesson {loadingLessons && "(loading...)"}
             </label>
             <select
+              id="test-lesson-loadinglessons"
               value={lessonId}
               onChange={(e) => setLessonId(e.target.value)}
               disabled={loadingLessons}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
+              className="mt-1.5 w-full rounded-control border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
             >
               <option value="ALL">All lessons</option>
               {lessons.map((l) => (
@@ -295,18 +297,18 @@ export function PrepareWizardClient({
       </section>
 
       {/* Step 3: Topic */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-bold text-slate-900">
+      <section className="rounded-panel border border-slate-300 bg-white p-6">
+        <h2 className="text-lg font-semibold text-navy-800">
           Step 3: Topic
         </h2>
         <div className="mt-4 flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() => setTopicMode("ALL")}
-            className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+            className={`rounded-control border px-4 py-2 text-sm font-semibold ${
               topicMode === "ALL"
-                ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                ? "border-navy-600 bg-navy-50 text-navy-700"
+                : "border-slate-300 text-slate-700 hover:bg-slate-50"
             }`}
           >
             All Topics
@@ -314,10 +316,10 @@ export function PrepareWizardClient({
           <button
             type="button"
             onClick={() => setTopicMode("SPECIFIC")}
-            className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+            className={`rounded-control border px-4 py-2 text-sm font-semibold ${
               topicMode === "SPECIFIC"
-                ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                ? "border-navy-600 bg-navy-50 text-navy-700"
+                : "border-slate-300 text-slate-700 hover:bg-slate-50"
             }`}
           >
             Specific Topic
@@ -326,23 +328,24 @@ export function PrepareWizardClient({
 
         {topicMode === "SPECIFIC" && (
           <div className="mt-4 max-w-md">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="test-topic-name" className="block text-xs font-semibold text-slate-700">
               Topic Name
             </label>
             <input
+              id="test-topic-name"
               type="text"
               value={specificTopic}
               onChange={(e) => setSpecificTopic(e.target.value)}
               placeholder="e.g. Plant Cell vs Animal Cell, Mitochondria"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+              className="mt-1.5 w-full rounded-control border border-slate-400 bg-white px-3.5 py-2.5 text-sm"
             />
           </div>
         )}
       </section>
 
       {/* Step 4: Number of questions */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-bold text-slate-900">
+      <section className="rounded-panel border border-slate-300 bg-white p-6">
+        <h2 className="text-lg font-semibold text-navy-800">
           Step 4: Number of questions
         </h2>
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -354,10 +357,10 @@ export function PrepareWizardClient({
                 setQuestionCount(num);
                 setCustomCount("");
               }}
-              className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+              className={`rounded-control border px-4 py-2 text-sm font-semibold ${
                 customCount === "" && finalCount === num
-                  ? "border-indigo-600 bg-indigo-600 text-white"
-                  : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                  ? "border-navy-600 bg-navy-600 text-white"
+                  : "border-slate-300 text-slate-700 hover:bg-slate-50"
               }`}
             >
               {num}
@@ -365,12 +368,13 @@ export function PrepareWizardClient({
           ))}
           <input
             type="number"
+            aria-label="Number of questions"
             min={1}
             max={maxCount}
             value={customCount}
             onChange={(e) => setCustomCount(e.target.value)}
             placeholder={`Custom (1–${maxCount})`}
-            className="w-36 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="w-36 rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
           />
         </div>
       </section>
@@ -385,7 +389,7 @@ export function PrepareWizardClient({
           type="button"
           onClick={handleStart}
           disabled={generating || testsLeft === 0}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition"
+          className="inline-flex items-center gap-2 rounded-control bg-navy-600 px-6 py-3 text-sm font-semibold text-white hover:bg-navy-700 disabled:opacity-60"
         >
           {generating ? (
             <>

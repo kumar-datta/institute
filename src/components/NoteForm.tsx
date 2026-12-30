@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FormError, inputClass, labelClass, primaryButton, sendJson } from "./ui/Modal";
+import { FormError, sendJson } from "./ui/Modal";
+import { inputClass, labelClass, primaryButton } from "./ui/styles";
 
 export function NoteForm({ studentId }: { studentId: string }) {
   const router = useRouter();
@@ -34,7 +35,7 @@ export function NoteForm({ studentId }: { studentId: string }) {
           onChange={(e) => setNote(e.target.value)}
           className={inputClass}
         />
-        <span className="mt-1 block font-normal text-slate-500">
+        <span className="mt-1 block font-normal text-slate-600">
           The Admin, headmaster and class in-charge can read this. Students cannot.
         </span>
       </label>

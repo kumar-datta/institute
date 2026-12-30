@@ -58,10 +58,10 @@ export async function StudentProgressPage({
       {subjects.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {subjects.map((s) => (
-            <div key={s.name} className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="text-sm text-slate-500">{s.name}</div>
+            <div key={s.name} className="rounded-panel border border-slate-300 bg-white p-5">
+              <div className="text-sm text-slate-600">{s.name}</div>
               <div className="mt-1 text-2xl font-bold text-slate-900">{s.average}%</div>
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-slate-600">
                 {s.tests} test{s.tests === 1 ? "" : "s"}
               </div>
             </div>
@@ -70,8 +70,8 @@ export async function StudentProgressPage({
       )}
 
       {trend.length >= 2 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="mb-5 text-base font-bold text-slate-900">
+        <section className="rounded-panel border border-slate-300 bg-white p-6">
+          <h2 className="mb-5 text-lg font-semibold text-navy-800">
             Scores in the last {trend.length} tests
           </h2>
           <ScoreTrend
@@ -86,9 +86,9 @@ export async function StudentProgressPage({
         </section>
       )}
 
-      <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <section className="overflow-x-auto rounded-panel border border-slate-300 bg-white">
         <table className="min-w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500">
+          <thead className="border-b border-slate-300 bg-navy-50 text-xs text-navy-800">
             <tr>
               <th className="px-4 py-3 font-semibold">Date</th>
               <th className="px-4 py-3 font-semibold">Board</th>
@@ -99,10 +99,10 @@ export async function StudentProgressPage({
               <th className="px-4 py-3 text-right font-semibold">Score</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 tabular-nums">
+          <tbody className="divide-y divide-slate-200 tabular-nums">
             {tests.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-slate-600">
                   No tests taken yet.
                 </td>
               </tr>
@@ -125,17 +125,17 @@ export async function StudentProgressPage({
       </section>
 
       {notes && (
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-bold text-slate-900">Progress notes</h2>
+        <section className="space-y-4 rounded-panel border border-slate-300 bg-white p-6">
+          <h2 className="text-lg font-semibold text-navy-800">Progress notes</h2>
           {canWriteNotes(viewer) && <NoteForm studentId={studentId} />}
           {notes.length === 0 ? (
-            <p className="text-sm text-slate-500">No notes yet.</p>
+            <p className="text-sm text-slate-600">No notes yet.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-200">
               {notes.map((n) => (
                 <li key={n.id} className="py-3 text-sm">
                   <p className="whitespace-pre-wrap break-words text-slate-800">{n.text}</p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-slate-600">
                     {n.author.name}, {formatDate(n.createdAt)}
                   </p>
                 </li>

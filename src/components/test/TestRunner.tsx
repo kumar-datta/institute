@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock, Send } from "lucide-react";
-import { Modal, primaryButton, secondaryButton } from "@/components/ui/Modal";
+import { Modal } from "@/components/ui/Modal";
+import { primaryButton, secondaryButton } from "@/components/ui/styles";
 import { hasFullScreen, leaveFullScreen } from "./full-screen";
 import { Heading, TestHeading } from "./TestHeading";
 
@@ -235,36 +235,43 @@ export function TestRunner({
   return (
     <>
       <p className="hidden print:block">Test questions cannot be printed.</p>
-      <div className="fixed inset-0 z-40 select-none overflow-y-auto bg-slate-50 p-4 print:hidden sm:p-6">
-        <div className="mx-auto max-w-5xl space-y-6">
-          <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
+      <div className="fixed inset-0 z-40 select-none overflow-y-auto bg-slate-50 print:hidden">
+        <div className="sticky top-0 z-20 border-b-2 border-navy-700 bg-white">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
             <TestHeading heading={heading} />
-            <div className="flex items-center gap-3">
+            <div className="flex flex-1 items-center justify-end gap-4">
               <div
                 role="timer"
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-sm font-bold ${
-                  remaining < 60_000 ? "bg-red-100 text-red-700" : "bg-indigo-50 text-indigo-700"
+                className={`mr-auto rounded-control border px-3 py-1 text-center leading-tight sm:mr-0 ${
+                  remaining < 60_000
+                    ? "border-red-700 bg-red-50 text-red-800"
+                    : "border-navy-200 bg-navy-50 text-navy-800"
                 }`}
               >
-                <Clock className="h-4 w-4" />
-                {formatTime(remaining)}
+                <span className="block text-xs">Time left</span>
+                <span className="block text-xl font-semibold tabular-nums">
+                  {formatTime(remaining)}
+                </span>
               </div>
+              <span className="hidden text-sm text-slate-700 sm:block">
+                {questions.length - left} of {questions.length} answered
+              </span>
               <button
                 type="button"
                 onClick={() => setConfirming(true)}
                 disabled={sending}
                 className={primaryButton}
               >
-                <Send className="h-4 w-4" />
                 {sending ? "Submitting..." : "Submit"}
               </button>
             </div>
           </div>
-
+        </div>
+        <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
           {failedReason && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
             >
               Your test could not be sent. Check your internet connection. Do not close this page.
               <button type="button" onClick={() => submit(failedReason)} className={primaryButton}>
@@ -273,7 +280,7 @@ export function TestRunner({
             </div>
           )}
 
-          <fieldset disabled={sending || failedReason !== null} className="space-y-4">
+          <fieldset disabled={sending || failedReason !== null} className="min-w-0 space-y-4">
             {questions.map((q, i) => (
               <section
                 key={q.id}
@@ -283,9 +290,9 @@ export function TestRunner({
                 onFocus={() => {
                   active.current = q.id;
                 }}
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+                className="rounded-panel border border-slate-300 bg-white p-6"
               >
-                <div className="flex justify-between gap-2 text-xs text-slate-500">
+                <div className="flex justify-between gap-2 text-sm text-slate-600">
                   <span>
                     Question {i + 1} of {questions.length}
                   </span>
@@ -293,7 +300,9 @@ export function TestRunner({
                     {q.maxMarks} mark{q.maxMarks === 1 ? "" : "s"}
                   </span>
                 </div>
-                <h2 className="mt-2 text-base font-semibold text-slate-900">{q.prompt}</h2>
+                <h2 className="mt-3 font-sans text-lg font-semibold leading-relaxed text-slate-900 sm:text-xl sm:leading-relaxed">
+                  {q.prompt}
+                </h2>
                 <AnswerInput
                   category={heading.category}
                   question={q}
@@ -341,7 +350,7 @@ function AnswerInput({
 }) {
   if (category === "MCQ") {
     return (
-      <div role="radiogroup" className="mt-4 grid gap-2.5 sm:grid-cols-2">
+      <div role="radiogroup" className="mt-4 grid gap-2.5">
         {["A", "B", "C", "D"].map((letter) => {
           const selected = answer.selectedOption === letter;
           return (
@@ -351,10 +360,10 @@ function AnswerInput({
               role="radio"
               aria-checked={selected}
               onClick={() => onChange({ selectedOption: letter })}
-              className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-left text-sm transition ${
+              className={`flex items-center gap-3 rounded-control border px-4 py-3 text-left text-base ${
                 selected
-                  ? "border-indigo-600 bg-indigo-50 text-indigo-900"
-                  : "border-slate-200 hover:border-indigo-300"
+                  ? "border-navy-600 bg-navy-50 text-navy-900 ring-1 ring-navy-600"
+                  : "border-slate-400 bg-white hover:bg-slate-50"
               }`}
             >
               <span className="font-bold">{letter}.</span>
@@ -375,13 +384,13 @@ function AnswerInput({
         {columnA.map((item) => (
           <label
             key={item}
-            className="grid gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 sm:items-center"
+            className="grid gap-2 rounded-control border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 sm:items-center"
           >
-            <span className="text-sm font-medium text-slate-900">{item}</span>
+            <span className="text-base font-medium text-slate-900">{item}</span>
             <select
               value={mapping[item] ?? ""}
               onChange={(e) => onChange({ mapping: { ...mapping, [item]: e.target.value } })}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              className="w-full min-w-0 rounded-control border border-slate-400 bg-white px-3 py-2 text-base"
             >
               <option value="">Choose a match</option>
               {columnB.map((right) => (
@@ -406,7 +415,7 @@ function AnswerInput({
       value={answer.text ?? ""}
       onChange={(e) => onChange({ text: e.target.value })}
       placeholder="Write your answer in your own words"
-      className="mt-4 w-full select-text rounded-xl border border-slate-300 p-3 text-sm focus:border-indigo-500 focus:outline-none"
+      className="mt-4 w-full select-text rounded-control border border-slate-400 bg-white p-3 text-base leading-relaxed"
     />
   );
 }

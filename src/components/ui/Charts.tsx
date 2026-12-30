@@ -12,7 +12,7 @@ export interface ChartPoint {
   display: string;
 }
 
-const COLOR = "#4f46e5";
+const COLOR = "#1f4171";
 
 /** Rounds up to a clean top for the axis: 1, 2, 2.5 or 5 times a power of ten. */
 function niceMax(value: number): number {
@@ -24,9 +24,9 @@ function niceMax(value: number): number {
 
 function Tooltip({ point }: { point: ChartPoint }) {
   return (
-    <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left shadow-md">
+    <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-control border border-slate-300 bg-white px-2.5 py-1.5 text-left shadow-md">
       <div className="text-sm font-bold text-slate-900">{point.display}</div>
-      <div className="text-xs text-slate-500">{point.detail}</div>
+      <div className="text-xs text-slate-600">{point.detail}</div>
     </div>
   );
 }
@@ -34,7 +34,7 @@ function Tooltip({ point }: { point: ChartPoint }) {
 function DataTable({ title, points }: { title: string; points: ChartPoint[] }) {
   return (
     <details className="mt-3 text-xs text-slate-600">
-      <summary className="cursor-pointer font-semibold text-indigo-600">Show as a table</summary>
+      <summary className="cursor-pointer font-semibold text-navy-600">Show as a table</summary>
       <table className="mt-2 text-left">
         <caption className="sr-only">{title}</caption>
         <tbody>
@@ -54,7 +54,7 @@ function DataTable({ title, points }: { title: string; points: ChartPoint[] }) {
 function AxisLabels({ points }: { points: ChartPoint[] }) {
   const every = Math.ceil(points.length / 8);
   return (
-    <div className="mt-1.5 flex text-[11px] text-slate-500">
+    <div className="mt-1.5 flex text-xs text-slate-600">
       {points.map((p, i) => (
         <span key={i} className="relative h-4 min-w-0 flex-1">
           {i % every === 0 && (
@@ -93,7 +93,7 @@ export function ColumnChart({
     <figure>
       <figcaption className="sr-only">{title}</figcaption>
       <div className="flex gap-2">
-        <div className="flex h-48 w-12 shrink-0 flex-col justify-between text-right text-[11px] tabular-nums text-slate-500">
+        <div className="flex h-48 w-12 shrink-0 flex-col justify-between text-right text-xs tabular-nums text-slate-600">
           {[max, max / 2, 0].map((v) => (
             <span key={v} className="-my-2">
               {tick(v)}
@@ -105,7 +105,7 @@ export function ColumnChart({
             {[0, 50, 100].map((top) => (
               <div
                 key={top}
-                className="absolute inset-x-0 border-t border-slate-200"
+                className="absolute inset-x-0 border-t border-slate-300"
                 style={{ top: `${top}%` }}
               />
             ))}
@@ -119,10 +119,10 @@ export function ColumnChart({
                   onPointerLeave={() => setActive(null)}
                   onFocus={() => setActive(i)}
                   onBlur={() => setActive(null)}
-                  className="flex h-full min-w-0 flex-1 cursor-default items-end justify-center px-px focus:outline-none"
+                  className="flex h-full min-w-0 flex-1 cursor-default items-end justify-center px-px"
                 >
                   <span
-                    className="relative block w-full max-w-6 rounded-t"
+                    className="relative block w-full max-w-6 rounded-t-[2px]"
                     style={{
                       height: `${(Math.max(p.value, 0) / max) * 100}%`,
                       minHeight: p.value > 0 ? 2 : 0,
@@ -153,7 +153,7 @@ export function ScoreTrend({ title, points }: { title: string; points: ChartPoin
     <figure>
       <figcaption className="sr-only">{title}</figcaption>
       <div className="flex gap-2">
-        <div className="flex h-40 w-10 shrink-0 flex-col justify-between text-right text-[11px] tabular-nums text-slate-500">
+        <div className="flex h-40 w-10 shrink-0 flex-col justify-between text-right text-xs tabular-nums text-slate-600">
           {[100, 50, 0].map((v) => (
             <span key={v} className="-my-2">
               {v}%
@@ -165,7 +165,7 @@ export function ScoreTrend({ title, points }: { title: string; points: ChartPoin
             {[0, 50, 100].map((top) => (
               <div
                 key={top}
-                className="absolute inset-x-0 border-t border-slate-200"
+                className="absolute inset-x-0 border-t border-slate-300"
                 style={{ top: `${top}%` }}
               />
             ))}
@@ -195,7 +195,7 @@ export function ScoreTrend({ title, points }: { title: string; points: ChartPoin
                   onPointerLeave={() => setActive(null)}
                   onFocus={() => setActive(i)}
                   onBlur={() => setActive(null)}
-                  className="relative h-full min-w-0 flex-1 cursor-default focus:outline-none"
+                  className="relative h-full min-w-0 flex-1 cursor-default"
                 >
                   {active === i && (
                     <span className="absolute inset-y-0 left-1/2 border-l border-slate-300" />

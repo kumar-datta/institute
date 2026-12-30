@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatPaise } from "@/lib/money";
-import { secondaryButton, sendJson } from "./ui/Modal";
+import { sendJson } from "./ui/Modal";
+import { secondaryButton } from "./ui/styles";
+import { Badge } from "./ui/Badge";
 
 export interface ReminderRow {
   id: string;
@@ -65,7 +67,7 @@ export function ReminderPanel({
 
   return (
     <div className="space-y-4">
-      <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-4 rounded-panel border border-slate-300 bg-white p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <Channel name="In the app" status="On" on>
           Shown on the student&apos;s home page until it is paid.
         </Channel>
@@ -87,8 +89,8 @@ export function ReminderPanel({
         </Channel>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4 text-sm">
+      <section className="overflow-hidden rounded-panel border border-slate-300 bg-white">
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-300 p-4 text-sm">
           <p className="mr-auto text-slate-600">
             <strong className="text-slate-900">{month}:</strong> {reminders.length} reminded in the
             app, {notReminded} still to remind.
@@ -131,14 +133,14 @@ export function ReminderPanel({
         {notice && (
           <p
             role="status"
-            className="border-b border-slate-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900"
+            className="border-b border-slate-300 bg-navy-50 px-4 py-3 text-sm text-navy-900"
           >
             {notice}
           </p>
         )}
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-500">
+            <thead className="border-b border-slate-300 bg-navy-50 text-xs text-navy-800">
               <tr>
                 <th className={th}>Student</th>
                 <th className={`${th} text-right`}>Due now</th>
@@ -148,10 +150,10 @@ export function ReminderPanel({
                 <th className={th}>Text</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 tabular-nums">
+            <tbody className="divide-y divide-slate-200 tabular-nums">
               {reminders.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-600">
                     No reminders this month yet.
                   </td>
                 </tr>
@@ -160,8 +162,8 @@ export function ReminderPanel({
                 <tr key={r.id}>
                   <td className={td}>
                     <div className="font-semibold text-slate-900">{r.studentName}</div>
-                    <div className="font-mono text-xs text-slate-500">{r.loginId}</div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs tabular-nums text-slate-600">{r.loginId}</div>
+                    <div className="text-xs text-slate-600">
                       Reminded of {formatPaise(r.amountPaise)}: {r.details}
                     </div>
                   </td>
@@ -170,11 +172,11 @@ export function ReminderPanel({
                   </td>
                   <td className={td}>
                     {r.sentAt}
-                    <div className="text-xs text-slate-500">{r.read ? "Seen" : "Not seen yet"}</div>
+                    <div className="text-xs text-slate-600">{r.read ? "Seen" : "Not seen yet"}</div>
                   </td>
                   <td className={td}>
                     {r.email.status}
-                    {r.email.note && <div className="text-xs text-slate-500">{r.email.note}</div>}
+                    {r.email.note && <div className="text-xs text-slate-600">{r.email.note}</div>}
                   </td>
                   <td className={td}>
                     {r.whatsApp.url ? (
@@ -186,7 +188,7 @@ export function ReminderPanel({
                           await sendJson(`/api/admin/fees/reminders/${r.id}/whatsapp`, "POST");
                           router.refresh();
                         }}
-                        className="whitespace-nowrap text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                        className="whitespace-nowrap text-xs font-semibold text-navy-600 hover:text-navy-700"
                       >
                         Send on WhatsApp
                       </a>
@@ -195,21 +197,21 @@ export function ReminderPanel({
                         <button
                           type="button"
                           disabled
-                          className="whitespace-nowrap text-xs font-semibold text-slate-500"
+                          className="whitespace-nowrap text-xs font-semibold text-slate-600"
                         >
                           Send on WhatsApp
                         </button>
-                        <div className="text-xs text-slate-500">{r.whatsApp.problem}</div>
+                        <div className="text-xs text-slate-600">{r.whatsApp.problem}</div>
                       </>
                     )}
                     {r.whatsApp.openedAt && (
-                      <div className="text-xs text-slate-500">Opened {r.whatsApp.openedAt}</div>
+                      <div className="text-xs text-slate-600">Opened {r.whatsApp.openedAt}</div>
                     )}
                   </td>
                   <td className={td}>
                     {r.nowDuePaise > 0 && (
                       <details className="max-w-64 text-xs">
-                        <summary className="cursor-pointer font-semibold text-indigo-600">
+                        <summary className="cursor-pointer font-semibold text-navy-600">
                           SMS preview, not sent
                         </summary>
                         <p className="mt-1 text-slate-700">{r.text}</p>
@@ -240,16 +242,9 @@ function Channel({
   return (
     <div>
       <h3 className="font-semibold text-slate-900">
-        {name}
-        <span
-          className={`ml-2 whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${
-            on ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
-          }`}
-        >
-          {status}
-        </span>
+        {name} <Badge tone={on ? "good" : "neutral"}>{status}</Badge>
       </h3>
-      <p className="mt-1 break-words text-xs text-slate-500">{children}</p>
+      <p className="mt-1 break-words text-xs text-slate-600">{children}</p>
     </div>
   );
 }

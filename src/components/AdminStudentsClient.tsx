@@ -15,6 +15,8 @@ import type { ClassFee } from "@/lib/class-fees";
 import type { Course } from "@/lib/tuition-math";
 import { CourseFields, CourseForm } from "./CourseFields";
 import { TempPasswordModal } from "./TempPasswordModal";
+import { primaryButton, secondaryButton } from "@/components/ui/styles";
+import { Badge } from "@/components/ui/Badge";
 
 interface OptionItem {
   id: string;
@@ -272,18 +274,18 @@ export function AdminStudentsClient({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-semibold text-navy-800 sm:text-3xl">
             Student Management
           </h1>
           <p className="text-sm text-slate-600">
-            Enroll students, assign class &amp; section, reset passwords, or
+            Enroll students, assign class and section, reset passwords, or
             deactivate accounts.
           </p>
         </div>
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
+          className={primaryButton}
         >
           <UserPlus className="h-4 w-4" />
           Add Student
@@ -291,21 +293,23 @@ export function AdminStudentsClient({
       </div>
 
       {/* Filters */}
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid gap-3 rounded-panel border border-slate-300 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
         <div className="relative sm:col-span-2">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
           <input
+            aria-label="Search name, student ID, admission no, or guardian phone"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name, student ID, admission no, or guardian phone..."
-            className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-control border border-slate-300 py-2 pl-9 pr-3 text-sm"
           />
         </div>
         <select
+          aria-label="All Classes"
           value={gradeFilter}
           onChange={(e) => setGradeFilter(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="">All Classes</option>
           {grades.map((g) => (
@@ -315,9 +319,10 @@ export function AdminStudentsClient({
           ))}
         </select>
         <select
+          aria-label="All Sections"
           value={sectionFilter}
           onChange={(e) => setSectionFilter(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="">All Sections</option>
           {sections.map((s) => (
@@ -330,18 +335,19 @@ export function AdminStudentsClient({
           aria-label="Course"
           value={courseFilter}
           onChange={(e) => setCourseFilter(e.target.value as "" | Course)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="">All Courses</option>
           <option value="FULL_TIME">Full-time</option>
           <option value="TUITION">Tuition</option>
         </select>
         <select
+          aria-label="All Statuses"
           value={statusFilter}
           onChange={(e) =>
             setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")
           }
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          className="rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="ALL">All Statuses</option>
           <option value="ACTIVE">Active</option>
@@ -350,9 +356,9 @@ export function AdminStudentsClient({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-panel border border-slate-300 bg-white">
         <table className="min-w-full divide-y divide-slate-200 text-sm">
-          <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <thead className="border-b border-slate-300 bg-navy-50 text-left text-xs font-semibold text-navy-800">
             <tr>
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Student ID</th>
@@ -366,12 +372,12 @@ export function AdminStudentsClient({
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-200">
             {filteredStudents.length === 0 ? (
               <tr>
                 <td
                   colSpan={10}
-                  className="px-4 py-8 text-center text-sm text-slate-500"
+                  className="px-4 py-8 text-center text-sm text-slate-600"
                 >
                   No students found matching your criteria.
                 </td>
@@ -382,13 +388,13 @@ export function AdminStudentsClient({
                   <td className="px-4 py-3 font-semibold text-slate-900">
                     {s.name}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-indigo-700">
+                  <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold tabular-nums text-navy-700">
                     {s.studentId}
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {s.admissionNumber || "—"}
                   </td>
-                  <td className="px-4 py-3 text-slate-700">{s.gradeName}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">{s.gradeName}</td>
                   <td className="px-4 py-3 text-slate-700">{s.sectionName}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                     {s.courseType === "TUITION" ? "Tuition" : "Full-time"}
@@ -402,7 +408,7 @@ export function AdminStudentsClient({
                         <div className="text-xs font-medium text-slate-800">
                           {s.guardianName || "Guardian"}
                         </div>
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-600">
                           {s.guardianPhone}
                         </div>
                       </div>
@@ -411,15 +417,9 @@ export function AdminStudentsClient({
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        s.status === "ACTIVE"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-slate-100 text-slate-500"
-                      }`}
-                    >
-                      {s.status}
-                    </span>
+                    <Badge tone={s.status === "ACTIVE" ? "good" : "neutral"}>
+                      {s.status === "ACTIVE" ? "Active" : "Inactive"}
+                    </Badge>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1.5">
@@ -427,7 +427,7 @@ export function AdminStudentsClient({
                         type="button"
                         onClick={() => openEditModal(s)}
                         title="Edit student"
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+                        className="rounded-control border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100"
                       >
                         <Edit2 className="h-3.5 w-3.5" />
                       </button>
@@ -435,7 +435,7 @@ export function AdminStudentsClient({
                         type="button"
                         onClick={() => handleResetPassword(s)}
                         title="Reset password"
-                        className="rounded-lg border border-slate-200 p-1.5 text-amber-600 hover:bg-amber-50"
+                        className="rounded-control border border-slate-300 p-1.5 text-amber-600 hover:bg-amber-50"
                       >
                         <KeyRound className="h-3.5 w-3.5" />
                       </button>
@@ -448,7 +448,7 @@ export function AdminStudentsClient({
                             setConfirmTarget(s);
                           }}
                           title="Deactivate student"
-                          className="rounded-lg border border-slate-200 p-1.5 text-red-600 hover:bg-red-50"
+                          className="rounded-control border border-slate-300 p-1.5 text-red-600 hover:bg-red-50"
                         >
                           <UserX className="h-3.5 w-3.5" />
                         </button>
@@ -457,7 +457,7 @@ export function AdminStudentsClient({
                           type="button"
                           onClick={() => handleToggleStatus(s, "ACTIVE")}
                           title="Reactivate student"
-                          className="rounded-lg border border-slate-200 p-1.5 text-emerald-600 hover:bg-emerald-50"
+                          className="rounded-control border border-slate-300 p-1.5 text-emerald-600 hover:bg-emerald-50"
                         >
                           <UserCheck className="h-3.5 w-3.5" />
                         </button>
@@ -473,23 +473,23 @@ export function AdminStudentsClient({
 
       {/* Add / Edit Student Modal */}
       {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl my-8">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4 overflow-y-auto">
+          <div className="w-full max-w-lg rounded-panel border border-slate-300 bg-white p-6 shadow-lg my-8">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="text-lg font-semibold text-navy-800">
                 {editingStudent ? "Edit Student" : "Add Student"}
               </h2>
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
+                className="rounded-control p-1 text-slate-600 hover:bg-slate-100"
+               aria-label="Close">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {formError && (
-              <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+              <div className="mt-3 rounded-control border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
                 {formError}
               </div>
             )}
@@ -497,63 +497,68 @@ export function AdminStudentsClient({
             <form onSubmit={handleSave} className="mt-4 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="student-full-name" className="block text-xs font-semibold text-slate-700">
                     Full Name *
                   </label>
                   <input
+                    id="student-full-name"
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="student-student-id-editingstuden" className="block text-xs font-semibold text-slate-700">
                     Student ID {editingStudent ? "(Login ID)" : "(Blank = auto)"}
                   </label>
                   <input
+                    id="student-student-id-editingstuden"
                     type="text"
                     disabled={Boolean(editingStudent)}
                     value={studentId}
                     onChange={(e) => setStudentId(e.target.value)}
                     placeholder="e.g. BEC2603"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm disabled:bg-slate-100"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="student-admission-number" className="block text-xs font-semibold text-slate-700">
                     Admission Number
                   </label>
                   <input
+                    id="student-admission-number"
                     type="text"
                     value={admissionNumber}
                     onChange={(e) => setAdmissionNumber(e.target.value)}
                     placeholder="Optional"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="student-roll-number" className="block text-xs font-semibold text-slate-700">
                     Roll Number
                   </label>
                   <input
+                    id="student-roll-number"
                     type="text"
                     value={rollNumber}
                     onChange={(e) => setRollNumber(e.target.value)}
                     placeholder="Optional"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="student-class" className="block text-xs font-semibold text-slate-700">
                     Class *
                   </label>
                   <select
+                    id="student-class"
                     required
                     value={gradeId}
                     onChange={(e) => setGradeId(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     {grades.map((g) => (
                       <option key={g.id} value={g.id}>
@@ -563,14 +568,15 @@ export function AdminStudentsClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="student-section" className="block text-xs font-semibold text-slate-700">
                     Section *
                   </label>
                   <select
+                    id="student-section"
                     required
                     value={sectionId}
                     onChange={(e) => setSectionId(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     {sections.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -590,7 +596,7 @@ export function AdminStudentsClient({
                     id="student-mentor"
                     value={mentorId}
                     onChange={(e) => setMentorId(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="">
                       {mentors.length === 0 ? "No mentors yet" : "No mentor"}
@@ -604,7 +610,7 @@ export function AdminStudentsClient({
                   {mentors.length === 0 && (
                     <p className="mt-1 text-xs text-slate-600">
                       No mentors yet, add one under{" "}
-                      <Link href="/admin/teachers" className="font-semibold text-indigo-700 underline">
+                      <Link href="/admin/teachers" className="font-semibold text-navy-700 underline">
                         Teachers
                       </Link>
                       .
@@ -612,25 +618,27 @@ export function AdminStudentsClient({
                   )}
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="student-guardian-name" className="block text-xs font-semibold text-slate-700">
                     Guardian Name
                   </label>
                   <input
+                    id="student-guardian-name"
                     type="text"
                     value={guardianName}
                     onChange={(e) => setGuardianName(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="student-guardian-phone" className="block text-xs font-semibold text-slate-700">
                     Guardian Phone
                   </label>
                   <input
+                    id="student-guardian-phone"
                     type="text"
                     value={guardianPhone}
                     onChange={(e) => setGuardianPhone(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -647,7 +655,7 @@ export function AdminStudentsClient({
                     onChange={(e) => setEmail(e.target.value)}
                     aria-describedby="student-email-help"
                     placeholder="parent@example.com"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded-control border border-slate-400 bg-white px-3 py-2 text-sm"
                   />
                   <p id="student-email-help" className="mt-1 text-xs text-slate-600">
                     Fee reminders go here. Results will use it too, once they are sent by email.
@@ -669,7 +677,7 @@ export function AdminStudentsClient({
               {toConfirm && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+                  className="rounded-control border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
                 >
                   <p className="font-semibold">Saving changes this student&apos;s fees:</p>
                   <ul className="mt-1.5 list-disc space-y-1 pl-5">
@@ -684,14 +692,14 @@ export function AdminStudentsClient({
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className={secondaryButton}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  className={primaryButton}
                 >
                   {saving
                     ? "Saving..."
@@ -709,8 +717,8 @@ export function AdminStudentsClient({
 
       {/* Deactivate Confirmation Modal */}
       {confirmTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-panel border border-slate-300 bg-white p-6 shadow-lg">
             <h3 className="text-lg font-bold text-slate-900">
               Deactivate Student Account?
             </h3>
@@ -724,7 +732,7 @@ export function AdminStudentsClient({
             {statusNotes && (
               <ul
                 role="alert"
-                className="mt-3 list-disc space-y-1 rounded-xl border border-amber-300 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-950"
+                className="mt-3 list-disc space-y-1 rounded-control border border-amber-300 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-950"
               >
                 {statusNotes.map((line) => (
                   <li key={line}>{line}</li>
@@ -740,14 +748,14 @@ export function AdminStudentsClient({
               <button
                 type="button"
                 onClick={() => setConfirmTarget(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className={secondaryButton}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => handleToggleStatus(confirmTarget, "INACTIVE")}
-                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+                className="rounded-control bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
               >
                 {statusNotes ? "Deactivate anyway" : "Deactivate"}
               </button>

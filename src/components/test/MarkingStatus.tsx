@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { primaryButton, sendJson } from "@/components/ui/Modal";
+import { sendJson } from "@/components/ui/Modal";
+import { primaryButton } from "@/components/ui/styles";
 
 const CHECK_EVERY_MS = 4000;
 
@@ -30,14 +31,14 @@ export function MarkingStatus({ testId, marking }: { testId: string; marking: bo
 
   if (marking) {
     return (
-      <p className="flex items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 p-5 text-sm text-indigo-900">
+      <p className="flex items-center gap-2 rounded-panel border border-navy-200 bg-navy-50 p-5 text-sm text-navy-900">
         <Loader2 className="h-4 w-4 animate-spin" />
         Your answers are saved and are being marked. This can take a minute.
       </p>
     );
   }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
       <div>
         <strong>Marking pending.</strong> Your answers are saved.
         {message && <p role="status" className="mt-1">{message}</p>}

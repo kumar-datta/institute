@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FormError, primaryButton, secondaryButton, sendJson } from "./ui/Modal";
+import { FormError, sendJson } from "./ui/Modal";
+import { primaryButton, secondaryButton } from "./ui/styles";
 
 /** Stands in for a real payment page. The buttons choose how the payment ends. */
 export function DemoPayment({ orderId }: { orderId: string }) {
