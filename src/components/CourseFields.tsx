@@ -82,7 +82,10 @@ export function CourseFields({
         {tuition ? (
           <TuitionPreview value={value} fees={fees} today={today} isNew={isNew} />
         ) : fees?.yearlyPaise == null ? (
-          "The yearly fee for this class is not set yet."
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
+            Fee not set: this class has no yearly fee yet. The student can be added, but nothing is due
+            until you set it on the dashboard.
+          </p>
         ) : (
           `Yearly fee ${formatPaise(fees.yearlyPaise)}, the same whatever the joining date.`
         )}
@@ -105,7 +108,16 @@ function TuitionPreview({
   const feePaise = value.monthlyFee.trim()
     ? parseRupees(value.monthlyFee)
     : fees?.monthlyPaise ?? null;
-  if (!feePaise) return "Set the class's monthly fee on the dashboard, or enter one here.";
+  if (!feePaise && value.monthlyFee.trim()) return "Enter the monthly fee in rupees.";
+  if (!feePaise) {
+    return (
+      <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
+        Fee not set: this class has no monthly fee yet. The student can be added, but nothing is
+        charged until you set it on the dashboard or enter one here. Then every month since joining
+        is charged.
+      </p>
+    );
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.joinedOn)) return "Choose the joining date.";
 
   const joinedMonth = value.joinedOn.slice(0, 7);

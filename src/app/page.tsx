@@ -35,9 +35,6 @@ interface CoursesContent {
   currentTitle: string;
   currentDescription: string;
   currentClasses: string[];
-  expansionTitle: string;
-  expansionDescription: string;
-  expansionPhases: string[];
   nonAcademic: { title: string; description: string }[];
 }
 
@@ -92,7 +89,7 @@ export default async function HomePage() {
     shortName: "BEC",
     tagline: "Nurturing Curiosity, Character, and Academic Excellence",
     description:
-      "A forward-thinking learning community building strong foundations from Class 1 to Class 7, with structured expansion underway through Class 12.",
+      "A forward-thinking learning community building strong foundations from Class 1 to Class 10.",
     primaryCta: "Explore Programs",
     secondaryCta: "Contact Admissions",
   };
@@ -101,9 +98,6 @@ export default async function HomePage() {
     currentTitle: "Current Programs",
     currentDescription: "",
     currentClasses: [],
-    expansionTitle: "Planned Expansion",
-    expansionDescription: "",
-    expansionPhases: [],
     nonAcademic: [],
   };
   const achievements = (sections.get("achievements") as AchievementItem[]) ?? [];
@@ -217,7 +211,7 @@ export default async function HomePage() {
             </h2>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div>
             <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-6">
               <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
                 Currently Offered
@@ -232,26 +226,6 @@ export default async function HomePage() {
                 {courses.currentClasses.map((item) => (
                   <li key={item} className="flex items-start gap-2">
                     <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-600 shrink-0" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6">
-              <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-                Planned Expansion
-              </span>
-              <h3 className="mt-3 text-xl font-bold text-slate-900">
-                {courses.expansionTitle}
-              </h3>
-              <p className="mt-2 text-sm text-slate-600">
-                {courses.expansionDescription}
-              </p>
-              <ul className="mt-4 space-y-2.5 text-sm text-slate-700">
-                {courses.expansionPhases.map((item) => (
-                  <li key={item} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-600 shrink-0" />
                     <span>{item}</span>
                   </li>
                 ))}

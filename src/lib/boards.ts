@@ -12,7 +12,7 @@ export function parseBoard(raw: unknown): Board | null {
   return value === "CBSE" || value === "STATE" ? value : null;
 }
 
-const SUBJECT_ORDER = ["TEL", "ENG", "HIN", "MATH", "SCI", "SOC"];
+const SUBJECT_ORDER = ["TEL", "ENG", "HIN", "MATH", "SCI", "PHY", "BIO", "SOC"];
 
 /** Puts subjects in the order schools list them, with any others at the end. */
 export function sortSubjects<T extends { code: string | null; name: string }>(subjects: T[]): T[] {

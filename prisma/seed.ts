@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { PrismaClient, Role, UserStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { applyCurriculum } from "./curriculum";
+import { applyCurriculum, LAST_CLASS } from "./curriculum";
 import { loadSampleQuestions } from "./sample-questions";
 
 const prisma = new PrismaClient();
@@ -41,16 +41,16 @@ async function main() {
     console.log("An admin already exists (login and password unchanged).");
   }
 
-  // 2. Seed Grades 1–12 (1–8 currently offered, 9–12 planned expansion)
+  // 2. Seed Classes 1 to 10
   const grades = [];
-  for (let level = 1; level <= 12; level++) {
+  for (let level = 1; level <= LAST_CLASS; level++) {
     const grade = await prisma.grade.upsert({
       where: { level },
-      update: { isOffered: level <= 8 },
+      update: { isOffered: true },
       create: {
         level,
         name: `Class ${level}`,
-        isOffered: level <= 8,
+        isOffered: true,
       },
     });
     grades.push(grade);
@@ -68,20 +68,20 @@ async function main() {
     sectionMap.set(name, section.id);
   }
 
-  // 4. Six core subjects for Classes 1-8 on both boards
+  // 4. The subjects of every class on both boards
   await applyCurriculum(prisma);
-  const science = await prisma.subject.findUniqueOrThrow({ where: { code: "SCI" } });
+  const biology = await prisma.subject.findUniqueOrThrow({ where: { code: "BIO" } });
 
   // 4b. Seed 8th Standard Biology Textbook & 12 Lessons
   const grade8 = grades.find((g) => g.level === 8);
-  const scienceId = science.id;
+  const biologyId = biology.id;
   if (grade8) {
     const bioTextbook = await prisma.textbook.upsert({
       where: {
         board_gradeId_subjectId_location: {
           board: "STATE",
           gradeId: grade8.id,
-          subjectId: scienceId,
+          subjectId: biologyId,
           location: "8 bio sci em 2020-21.pdf",
         },
       },
@@ -93,7 +93,7 @@ async function main() {
         source: "LOCAL",
         location: "8 bio sci em 2020-21.pdf",
         gradeId: grade8.id,
-        subjectId: scienceId,
+        subjectId: biologyId,
       },
     });
 
@@ -178,7 +178,7 @@ async function main() {
           board_gradeId_subjectId_textbookId_lessonNumber: {
             board: "STATE",
             gradeId: grade8.id,
-            subjectId: scienceId,
+            subjectId: biologyId,
             textbookId: bioTextbook.id,
             lessonNumber: l.num,
           },
@@ -186,7 +186,7 @@ async function main() {
         update: { title: l.title, summary: l.summary },
         create: {
           gradeId: grade8.id,
-          subjectId: scienceId,
+          subjectId: biologyId,
           textbookId: bioTextbook.id,
           lessonNumber: l.num,
           title: l.title,
@@ -207,7 +207,7 @@ async function main() {
           data: {
             textbookId: bioTextbook.id,
             gradeId: grade8.id,
-            subjectId: scienceId,
+            subjectId: biologyId,
             lessonId: lesson.id,
             chunkIndex: l.num,
             content: `Class 8 Biology - Lesson ${l.num}: ${l.title}. Key syllabus concepts: ${l.summary}`,
@@ -257,31 +257,25 @@ async function main() {
       shortName: "BEC",
       tagline: "Nurturing Curiosity, Character, and Academic Excellence",
       description:
-        "A forward-thinking learning community building strong foundations from Class 1 to Class 7, with structured expansion underway through Class 12.",
+        "A forward-thinking learning community building strong foundations from Class 1 to Class 10.",
       primaryCta: "Explore Programs",
       secondaryCta: "Contact Admissions",
     },
     stats: [
       { label: "Years of Service", value: "12+", detail: "Serving families since 2014" },
-      { label: "Active Students", value: "200+", detail: "Across Classes 1 to 7" },
+      { label: "Active Students", value: "200+", detail: "Across Classes 1 to 10" },
       { label: "Dedicated Faculty", value: "24", detail: "Subject & activity mentors" },
       { label: "Annual Pass Rate", value: "100%", detail: "Consistent academic mastery" },
       { label: "Regional Awards", value: "35+", detail: "Olympiads, sports & arts" },
     ],
     courses: {
-      currentTitle: "Current Academic Programs (Classes 1 – 7)",
+      currentTitle: "Academic Programs (Classes 1 – 10)",
       currentDescription:
         "Concept-driven foundational learning with small class sizes, hands-on science labs, and digital literacy.",
       currentClasses: [
         "Primary Wing (Classes 1 – 5): English, Mathematics, Environmental Science, Computer Basics, Arts",
         "Middle Wing (Classes 6 – 7): English, Mathematics, Science, Social Studies, Computer Science, Second Language",
-      ],
-      expansionTitle: "Planned Expansion (Classes 8 – 12)",
-      expansionDescription:
-        "Phased senior-school expansion preparing students for board examinations, STEM Olympiads, and higher education pathways.",
-      expansionPhases: [
-        "High School Wing (Classes 8 – 10): Integrated Science, Mathematics, Humanities & Coding",
-        "Senior Secondary (Classes 11 – 12): Science, Commerce & Liberal Arts streams",
+        "High School Wing (Classes 8 – 10): Physical Science, Biology, Mathematics, Humanities & Coding",
       ],
       nonAcademic: [
         { title: "Athletics & Team Sports", description: "Football, basketball, athletics, and yoga." },
@@ -319,7 +313,7 @@ async function main() {
       destinations: [
         {
           pathway: "Premier Senior Secondary & Magnet Schools",
-          detail: "Graduates transitioning smoothly into top regional Class 8–12 institutions.",
+          detail: "Graduates transitioning smoothly into top regional senior secondary institutions.",
         },
         {
           pathway: "STEM & Olympiad Scholars",
@@ -340,7 +334,7 @@ async function main() {
     notices: [
       {
         date: "Dec 2026",
-        title: "Admissions Open for Academic Session 2027–28 (Classes 1–7)",
+        title: "Admissions Open for Academic Session 2027–28 (Classes 1–10)",
         summary: "Campus visits and parent orientation available Monday through Saturday.",
       },
       {

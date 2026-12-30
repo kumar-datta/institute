@@ -11,6 +11,8 @@ export async function readCourseDetails(
   gradeId: string
 ): Promise<{ details: CourseDetails; error: null } | { details: null; error: string }> {
   const no = (error: string) => ({ details: null, error });
+  const grade = await prisma.grade.findFirst({ where: { id: gradeId, isOffered: true } });
+  if (!grade) return no("Choose a class from the list.");
   const courseType = parseCourse(body.courseType);
   if (!courseType) return no("Choose Full-time or Tuition.");
 
@@ -30,8 +32,5 @@ export async function readCourseDetails(
   const rawFee = String(body.monthlyFee ?? "").trim();
   const monthlyFeePaise = rawFee ? parseRupees(rawFee) : null;
   if (rawFee && !monthlyFeePaise) return no("Enter this student's monthly fee in rupees.");
-  if (!rawFee && !(await prisma.tuitionPlan.findUnique({ where: { gradeId } }))) {
-    return no("Set the monthly tuition fee for this class first, or enter one for this student.");
-  }
   return { details: { courseType, joined, gradeId, monthlyFeePaise }, error: null };
 }

@@ -15,7 +15,7 @@ export default async function AdminTeachersPage({
   await requireRole([Role.ADMIN]);
   const params = await searchParams;
 
-  const [teachers, grades, sections, subjects] = await Promise.all([
+  const [teachers, grades, sections] = await Promise.all([
     prisma.user.findMany({
       where: { role: Role.TEACHER },
       include: {
@@ -33,10 +33,12 @@ export default async function AdminTeachersPage({
       },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.grade.findMany({ orderBy: { level: "asc" } }),
+    prisma.grade.findMany({
+      where: { isOffered: true },
+      include: { subjects: { distinct: ["subjectId"], select: { subject: true } } },
+      orderBy: { level: "asc" },
+    }),
     prisma.section.findMany({ orderBy: { name: "asc" } }),
-    // Subjects no class uses any more, such as Biology, stay only for old records.
-    prisma.subject.findMany({ where: { grades: { some: {} } } }),
   ]);
 
   const initialTeachers: TeacherRow[] = teachers.map((t) => ({
@@ -66,9 +68,15 @@ export default async function AdminTeachersPage({
   return (
     <AdminTeachersClient
       initialTeachers={initialTeachers}
-      grades={grades.map((g) => ({ id: g.id, name: g.name }))}
+      grades={grades.map((g) => ({
+        id: g.id,
+        name: g.name,
+        subjects: sortSubjects(g.subjects.map((s) => s.subject)).map((s) => ({
+          id: s.id,
+          name: s.name,
+        })),
+      }))}
       sections={sections.map((s) => ({ id: s.id, name: s.name }))}
-      subjects={sortSubjects(subjects).map((sub) => ({ id: sub.id, name: sub.name }))}
       openAddInitially={params.action === "add"}
     />
   );

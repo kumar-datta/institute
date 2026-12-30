@@ -95,7 +95,7 @@ function FeeInput({
             setError(null);
           }}
           inputMode="decimal"
-          placeholder="Not set"
+          placeholder="Fee not set"
           title={paise === null ? undefined : formatPaise(paise)}
           className="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 tabular-nums focus:border-indigo-500 focus:outline-none"
         />

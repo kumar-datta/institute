@@ -50,17 +50,22 @@ export async function checkTeacherRole(body: object): Promise<Checked> {
   const sectionIds = new Set(
     [...assignments.map((a) => a.sectionId), inChargeSectionId].filter(Boolean)
   );
-  const subjectIds = new Set(assignments.map((a) => a.subjectId).filter(Boolean));
-  const [grades, sections, subjects] = await Promise.all([
-    prisma.grade.count({ where: { id: { in: [...gradeIds] } } }),
+  const [grades, sections, taught] = await Promise.all([
+    prisma.grade.count({ where: { id: { in: [...gradeIds] }, isOffered: true } }),
     prisma.section.count({ where: { id: { in: [...sectionIds] } } }),
-    prisma.subject.count({ where: { id: { in: [...subjectIds] } } }),
+    prisma.gradeSubject.findMany({
+      where: { gradeId: { in: [...gradeIds] }, grade: { isOffered: true } },
+      select: { gradeId: true, subjectId: true },
+    }),
   ]);
   if (
-    assignments.some((a) => !a.gradeId || !a.sectionId || !a.subjectId) ||
+    assignments.some(
+      (a) =>
+        !a.sectionId ||
+        !taught.some((t) => t.gradeId === a.gradeId && t.subjectId === a.subjectId)
+    ) ||
     grades !== gradeIds.size ||
-    sections !== sectionIds.size ||
-    subjects !== subjectIds.size
+    sections !== sectionIds.size
   ) {
     return { ok: false, error: "Choose each class, section and subject from the lists." };
   }

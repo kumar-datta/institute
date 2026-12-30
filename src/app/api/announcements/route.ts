@@ -25,7 +25,9 @@ export async function POST(req: NextRequest) {
   let gradeId = scope === "ALL" ? text(body?.gradeId) || null : scope.gradeId;
   let sectionId = scope === "ALL" ? text(body?.sectionId) || null : scope.sectionId;
   if (!gradeId) sectionId = null;
-  if (gradeId && !(await prisma.grade.findUnique({ where: { id: gradeId } }))) gradeId = "";
+  if (gradeId && !(await prisma.grade.findFirst({ where: { id: gradeId, isOffered: true } }))) {
+    gradeId = "";
+  }
   if (sectionId && !(await prisma.section.findUnique({ where: { id: sectionId } }))) gradeId = "";
   if (gradeId === "") return fail("Choose a class from the list.");
 

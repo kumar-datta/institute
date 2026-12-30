@@ -48,9 +48,9 @@ export interface TeacherRow {
 
 interface AdminTeachersClientProps {
   initialTeachers: TeacherRow[];
-  grades: OptionItem[];
+  /** Each class with the subjects it has. */
+  grades: (OptionItem & { subjects: OptionItem[] })[];
   sections: OptionItem[];
-  subjects: OptionItem[];
   openAddInitially?: boolean;
 }
 
@@ -58,7 +58,6 @@ export function AdminTeachersClient({
   initialTeachers,
   grades,
   sections,
-  subjects,
   openAddInitially = false,
 }: AdminTeachersClientProps) {
   const [teachers, setTeachers] = useState<TeacherRow[]>(initialTeachers);
@@ -137,14 +136,17 @@ export function AdminTeachersClient({
     setFormOpen(true);
   }
 
+  const subjectsOf = (gradeId: string) => grades.find((g) => g.id === gradeId)?.subjects ?? [];
+
   function addAssignmentRow() {
-    if (!grades[0] || !sections[0] || !subjects[0]) return;
+    const first = grades[0]?.subjects[0];
+    if (!first || !sections[0]) return;
     setAssignments((prev) => [
       ...prev,
       {
         gradeId: grades[0].id,
         sectionId: sections[0].id,
-        subjectId: subjects[0].id,
+        subjectId: first.id,
       },
     ]);
   }
@@ -365,7 +367,7 @@ export function AdminTeachersClient({
                   </td>
                   <td className="px-4 py-3">
                     {t.assignments.length === 0 ? (
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-slate-500">
                         Not assigned
                       </span>
                     ) : (
@@ -604,7 +606,13 @@ export function AdminTeachersClient({
                           value={row.gradeId}
                           onChange={(e) => {
                             const next = [...assignments];
-                            next[idx] = { ...row, gradeId: e.target.value };
+                            const gradeId = e.target.value;
+                            const offered = subjectsOf(gradeId);
+                            // Science becomes two subjects from Class 8, so the choice may not carry over.
+                            const subjectId = offered.some((s) => s.id === row.subjectId)
+                              ? row.subjectId
+                              : offered[0]?.id ?? "";
+                            next[idx] = { ...row, gradeId, subjectId };
                             setAssignments(next);
                           }}
                           className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
@@ -639,7 +647,7 @@ export function AdminTeachersClient({
                           }}
                           className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                         >
-                          {subjects.map((sub) => (
+                          {subjectsOf(row.gradeId).map((sub) => (
                             <option key={sub.id} value={sub.id}>
                               {sub.name}
                             </option>
