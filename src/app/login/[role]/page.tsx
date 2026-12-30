@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/db";
 import { getCurrentUser, getDashboardPathForRole } from "@/lib/auth";
 import { LoginForm } from "@/components/LoginForm";
+import { PublicPage } from "@/components/site/PublicPage";
 
 export default async function RoleLoginPage({
   params,
@@ -27,18 +27,9 @@ export default async function RoleLoginPage({
     redirect(getDashboardPathForRole(currentUser.role));
   }
 
-  const heroRow = await prisma.siteContent.findUnique({
-    where: { section: "hero" },
-  });
-  let instituteName = "Bala Edu Center";
-  if (heroRow) {
-    try {
-      const parsed = JSON.parse(heroRow.data);
-      if (parsed.instituteName) instituteName = parsed.instituteName;
-    } catch {
-      // keep default
-    }
-  }
-
-  return <LoginForm role={normalizedRole} instituteName={instituteName} />;
+  return (
+    <PublicPage>
+      <LoginForm key={normalizedRole} role={normalizedRole} />
+    </PublicPage>
+  );
 }

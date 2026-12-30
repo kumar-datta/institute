@@ -1,434 +1,249 @@
-import Link from "next/link";
-import {
-  Award,
-  BookOpen,
-  Compass,
-  Mail,
-  MapPin,
-  Megaphone,
-  Phone,
-  Sparkles,
-  Users,
-  ArrowRight,
-  Clock,
-} from "lucide-react";
-import { prisma } from "@/lib/db";
 import { getCurrentUser, getDashboardPathForRole } from "@/lib/auth";
-import { LandingNavbar } from "@/components/LandingNavbar";
+import { BOARD_LABEL, BOARDS, sortSubjects } from "@/lib/boards";
+import { prisma } from "@/lib/db";
+import { schoolFrom, siteSections } from "@/lib/site";
+import { SiteFooter } from "@/components/site/SiteFooter";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { panelClass, primaryButton, secondaryButton } from "@/components/ui/styles";
 
-interface HeroContent {
-  instituteName: string;
-  shortName: string;
-  tagline: string;
-  description: string;
-  primaryCta: string;
-  secondaryCta: string;
-}
-
-interface StatItem {
-  label: string;
-  value: string;
-  detail: string;
-}
-
-interface CoursesContent {
-  currentTitle: string;
-  currentDescription: string;
-  currentClasses: string[];
-  nonAcademic: { title: string; description: string }[];
-}
-
-interface AchievementItem {
-  category: string;
+interface Item {
   title: string;
   detail: string;
+  category?: string;
 }
 
-interface AlumniContent {
-  heading: string;
-  subheading: string;
-  destinations: { pathway: string; detail: string }[];
-}
-
-interface BeyondItem {
-  name: string;
-  schedule: string;
-}
-
-interface NoticeItem {
-  date: string;
-  title: string;
-  summary: string;
-}
-
-interface ContactContent {
-  address: string;
-  phone: string;
-  email: string;
-  hours: string;
-  socials: { label: string; href: string }[];
+/** Classes in a row that have the same subjects, such as Classes 1 to 7. */
+async function subjectsByClass() {
+  const grades = await prisma.grade.findMany({
+    where: { isOffered: true },
+    include: { subjects: { distinct: ["subjectId"], select: { subject: true } } },
+    orderBy: { level: "asc" },
+  });
+  const groups: { from: number; to: number; subjects: string }[] = [];
+  for (const g of grades) {
+    const subjects = sortSubjects(g.subjects.map((s) => s.subject)).map((s) => s.name).join(", ");
+    const last = groups.at(-1);
+    if (last && last.subjects === subjects) last.to = g.level;
+    else groups.push({ from: g.level, to: g.level, subjects });
+  }
+  return groups;
 }
 
 export default async function HomePage() {
-  const [contentRows, currentUser] = await Promise.all([
-    prisma.siteContent.findMany(),
+  const [sections, user, classes] = await Promise.all([
+    siteSections(),
     getCurrentUser(),
+    subjectsByClass(),
   ]);
-
-  const sections = new Map<string, unknown>();
-  for (const row of contentRows) {
-    try {
-      sections.set(row.section, JSON.parse(row.data));
-    } catch {
-      sections.set(row.section, {});
-    }
-  }
-
-  const hero = (sections.get("hero") as HeroContent) ?? {
-    instituteName: "Bala Edu Center",
-    shortName: "BEC",
-    tagline: "Nurturing Curiosity, Character, and Academic Excellence",
-    description:
-      "A forward-thinking learning community building strong foundations from Class 1 to Class 10.",
-    primaryCta: "Explore Programs",
-    secondaryCta: "Contact Admissions",
-  };
-  const stats = (sections.get("stats") as StatItem[]) ?? [];
-  const courses = (sections.get("courses") as CoursesContent) ?? {
-    currentTitle: "Current Programs",
-    currentDescription: "",
-    currentClasses: [],
-    nonAcademic: [],
-  };
-  const achievements = (sections.get("achievements") as AchievementItem[]) ?? [];
-  const alumni = (sections.get("alumni") as AlumniContent) ?? {
-    heading: "Higher Education & Alumni Pathways",
-    subheading: "",
-    destinations: [],
-  };
-  const beyond = (sections.get("beyond_academics") as BeyondItem[]) ?? [];
-  const notices = (sections.get("notices") as NoticeItem[]) ?? [];
-  const contact = (sections.get("contact") as ContactContent) ?? {
-    address: "",
-    phone: "",
-    email: "",
-    hours: "",
-    socials: [],
-  };
-
-  const loggedInDashboardPath = currentUser
-    ? currentUser.mustChangePassword
-      ? "/change-password"
-      : getDashboardPathForRole(currentUser.role)
-    : null;
+  const read = <T,>(name: string, empty: T) => (sections.get(name) as T | undefined) ?? empty;
+  const { school, contact } = schoolFrom(sections);
+  const stats = read<{ label: string; value: string; detail: string }[]>("stats", []);
+  const courses = read<{
+    currentTitle?: string;
+    currentDescription?: string;
+    nonAcademic?: { title: string; description: string }[];
+  }>("courses", {});
+  const achievements = read<Item[]>("achievements", []);
+  const alumni = read<{
+    heading?: string;
+    subheading?: string;
+    destinations?: { pathway: string; detail: string }[];
+  }>("alumni", {});
+  const clubs = read<{ name: string; schedule: string }[]>("beyond_academics", []);
+  const notices = read<{ date: string; title: string; summary: string }[]>("notices", []);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <LandingNavbar
-        instituteName={hero.instituteName}
-        shortName={hero.shortName}
-        loggedInDashboardPath={loggedInDashboardPath}
-        loggedInName={currentUser?.name ?? null}
+    <div className="flex min-h-screen flex-col bg-white text-slate-900">
+      <SiteHeader
+        school={school}
+        contact={contact}
+        signedIn={
+          user && {
+            name: user.name,
+            href: user.mustChangePassword ? "/change-password" : getDashboardPathForRole(user.role),
+          }
+        }
       />
-
-      {/* 1. Hero Section */}
-      <section
-        id="home"
-        className="relative overflow-hidden bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 text-white"
-      >
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
-          <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 px-3 py-1 text-xs font-semibold tracking-wide text-indigo-200 ring-1 ring-indigo-400/30">
-              <Sparkles className="h-3.5 w-3.5" />
-              Academic Excellence &amp; Holistic Growth
-            </span>
-            <h1 className="mt-5 text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
-              {hero.instituteName}
-            </h1>
-            <p className="mt-3 text-xl font-medium text-indigo-200 sm:text-2xl">
-              {hero.tagline}
-            </p>
-            <p className="mt-5 text-base leading-relaxed text-slate-300 sm:text-lg">
-              {hero.description}
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a
-                href="#courses"
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-indigo-950 shadow-sm hover:bg-indigo-50 transition"
-              >
-                {hero.primaryCta}
-                <ArrowRight className="h-4 w-4" />
-              </a>
-              <a
-                href="#contact"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white hover:bg-white/20 transition"
-              >
-                {hero.secondaryCta}
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Institute at a Glance */}
-      <section id="about" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-            Institute at a Glance
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Verified milestones and community strength.
-          </p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {stats.map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-            >
-              <div className="text-3xl font-extrabold text-indigo-600">
-                {stat.value}
-              </div>
-              <div className="mt-1 text-sm font-semibold text-slate-900">
-                {stat.label}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">{stat.detail}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 3. Courses and Programs */}
-      <section
-        id="courses"
-        className="border-y border-slate-200 bg-white py-16"
-      >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mb-10 flex items-center gap-2.5">
-            <BookOpen className="h-6 w-6 text-indigo-600" />
-            <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-              Courses &amp; Programs
-            </h2>
-          </div>
-
-          <div>
-            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-6">
-              <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
-                Currently Offered
-              </span>
-              <h3 className="mt-3 text-xl font-bold text-slate-900">
-                {courses.currentTitle}
-              </h3>
-              <p className="mt-2 text-sm text-slate-600">
-                {courses.currentDescription}
+      <main>
+        <section id="home" className="border-b border-slate-300 bg-navy-50">
+          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-5 lg:gap-12 lg:py-14">
+            <div className="lg:col-span-3">
+              <h1 className="text-3xl font-semibold leading-tight text-navy-800 sm:text-4xl">
+                {school.instituteName}
+              </h1>
+              <p className="mt-3 font-serif text-xl text-navy-700">{school.tagline}</p>
+              <p className="mt-4 max-w-prose text-base leading-relaxed text-slate-700">
+                {school.description}
               </p>
-              <ul className="mt-4 space-y-2.5 text-sm text-slate-700">
-                {courses.currentClasses.map((item) => (
-                  <li key={item} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-600 shrink-0" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* Non-Academic Programs */}
-          <div className="mt-8">
-            <h3 className="text-lg font-bold text-slate-900">
-              Co-Curricular &amp; Skill Programs
-            </h3>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {courses.nonAcademic.map((prog) => (
-                <div
-                  key={prog.title}
-                  className="rounded-xl border border-slate-200 bg-white p-4"
-                >
-                  <div className="font-semibold text-slate-900">
-                    {prog.title}
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    {prog.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Achievements & Results */}
-      <section
-        id="achievements"
-        className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"
-      >
-        <div className="mb-8 flex items-center gap-2.5">
-          <Award className="h-6 w-6 text-indigo-600" />
-          <div>
-            <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-              Achievements &amp; Results
-            </h2>
-            <p className="text-sm text-slate-600">
-              Academic toppers, Olympiads, sports, and campus milestones.
-            </p>
-          </div>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {achievements.map((item) => (
-            <div
-              key={item.title}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-            >
-              <span className="inline-block rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                {item.category}
-              </span>
-              <h3 className="mt-3 text-base font-bold text-slate-900">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-sm text-slate-600">{item.detail}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 5. Alumni / Higher Education Destinations & 6. Beyond Academics */}
-      <section className="border-y border-slate-200 bg-white py-16">
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <Compass className="h-6 w-6 text-indigo-600" />
-              <h2 className="text-2xl font-bold text-slate-900">
-                {alumni.heading}
-              </h2>
-            </div>
-            <p className="mt-2 text-sm text-slate-600">{alumni.subheading}</p>
-            <div className="mt-5 space-y-3">
-              {alumni.destinations.map((dest) => (
-                <div
-                  key={dest.pathway}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-4"
-                >
-                  <div className="font-semibold text-slate-900">
-                    {dest.pathway}
-                  </div>
-                  <p className="mt-1 text-sm text-slate-600">{dest.detail}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center gap-2.5">
-              <Users className="h-6 w-6 text-indigo-600" />
-              <h2 className="text-2xl font-bold text-slate-900">
-                Beyond Academics
-              </h2>
-            </div>
-            <p className="mt-2 text-sm text-slate-600">
-              Clubs, student societies, and annual campus events.
-            </p>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              {beyond.map((club) => (
-                <div
-                  key={club.name}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-4"
-                >
-                  <div className="font-semibold text-slate-900">
-                    {club.name}
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">{club.schedule}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 7. Notices / Updates */}
-      {notices.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-          <div className="mb-6 flex items-center gap-2.5">
-            <Megaphone className="h-6 w-6 text-indigo-600" />
-            <h2 className="text-2xl font-bold text-slate-900">
-              Notices &amp; Updates
-            </h2>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {notices.map((notice) => (
-              <div
-                key={notice.title}
-                className="rounded-2xl border border-slate-200 bg-white p-5"
-              >
-                <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                  {notice.date}
-                </span>
-                <h3 className="mt-1 text-base font-bold text-slate-900">
-                  {notice.title}
-                </h3>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  {notice.summary}
-                </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <a href="#classes" className={primaryButton}>
+                  {school.primaryCta}
+                </a>
+                <a href="#contact" className={secondaryButton}>
+                  {school.secondaryCta}
+                </a>
               </div>
-            ))}
+            </div>
+            {notices.length > 0 && (
+              <section id="notices" aria-labelledby="notices-title" className={`${panelClass} lg:col-span-2`}>
+                <h2
+                  id="notices-title"
+                  className="border-b-2 border-gold-500 px-5 py-3 text-lg font-semibold text-navy-800"
+                >
+                  Notices
+                </h2>
+                <ul className="divide-y divide-slate-200">
+                  {notices.map((n) => (
+                    <li key={n.title} className="px-5 py-4">
+                      <p className="text-xs font-semibold text-gold-700">{n.date}</p>
+                      <h3 className="mt-0.5 font-sans text-base font-semibold">{n.title}</h3>
+                      <p className="mt-1 text-sm text-slate-600">{n.summary}</p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         </section>
-      )}
 
-      {/* 8. Contact & Footer */}
-      <footer
-        id="contact"
-        className="bg-slate-900 text-slate-300"
-      >
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-          <div className="grid gap-8 md:grid-cols-3">
-            <div>
-              <h3 className="text-lg font-bold text-white">
-                {hero.instituteName}
-              </h3>
-              <p className="mt-2 text-sm text-slate-400">{hero.tagline}</p>
-            </div>
-
-            <div className="space-y-2.5 text-sm">
-              <div className="font-semibold text-white">Contact Details</div>
-              <p className="flex items-start gap-2">
-                <MapPin className="mt-0.5 h-4 w-4 text-indigo-400 shrink-0" />
-                <span>{contact.address}</span>
-              </p>
-              <p className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-indigo-400 shrink-0" />
-                <span>{contact.phone}</span>
-              </p>
-              <p className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-indigo-400 shrink-0" />
-                <span>{contact.email}</span>
-              </p>
-              <p className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-indigo-400 shrink-0" />
-                <span>{contact.hours}</span>
-              </p>
-            </div>
-
-            <div className="space-y-2.5 text-sm">
-              <div className="font-semibold text-white">Portal Access</div>
-              <div className="flex flex-col gap-1.5">
-                <Link href="/login/admin" className="hover:text-white transition">
-                  Admin Portal Login
-                </Link>
-                <Link href="/login/teacher" className="hover:text-white transition">
-                  Teacher Portal Login
-                </Link>
-                <Link href="/login/student" className="hover:text-white transition">
-                  Student Portal Login
-                </Link>
+        <Section id="about" title="About the School">
+          <dl className="grid border-l border-t border-slate-300 sm:grid-cols-2 lg:grid-cols-5">
+            {stats.map((s) => (
+              <div key={s.label} className="flex flex-col border-b border-r border-slate-300 p-5">
+                <dt className="order-2 mt-1 text-sm font-semibold">{s.label}</dt>
+                <dd className="order-1 text-3xl font-semibold text-navy-700">{s.value}</dd>
+                <dd className="order-3 mt-1 text-xs text-slate-600">{s.detail}</dd>
               </div>
-            </div>
-          </div>
+            ))}
+          </dl>
+        </Section>
 
-          <div className="mt-10 border-t border-slate-800 pt-6 text-center text-xs text-slate-500">
-            © {new Date().getFullYear()} {hero.instituteName}. All rights reserved.
+        <Section id="classes" title="Classes and Boards" shaded>
+          <h3 className="text-lg font-semibold text-navy-700">{courses.currentTitle}</h3>
+          <p className="mt-2 max-w-prose text-base text-slate-700">{courses.currentDescription}</p>
+          <div className={`${panelClass} mt-5 overflow-x-auto`}>
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-300 bg-navy-50 text-navy-800">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">Classes</th>
+                  <th className="px-5 py-3 font-semibold">Boards</th>
+                  <th className="px-5 py-3 font-semibold">Subjects</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {classes.map((c) => (
+                  <tr key={c.from}>
+                    <th className="whitespace-nowrap px-5 py-3 font-semibold">
+                      {c.from === c.to ? `Class ${c.from}` : `Classes ${c.from} to ${c.to}`}
+                    </th>
+                    <td className="px-5 py-3">{BOARDS.map((b) => BOARD_LABEL[b]).join(" and ")}</td>
+                    <td className="px-5 py-3">{c.subjects}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
-      </footer>
+        </Section>
+
+        <Section id="achievements" title="Achievements">
+          <ul className="grid gap-x-10 sm:grid-cols-2">
+            {achievements.map((a) => (
+              <li key={a.title} className="border-t border-slate-300 py-5">
+                <p className="text-xs font-semibold text-gold-700">{a.category}</p>
+                <h3 className="mt-1 text-lg font-semibold text-navy-700">{a.title}</h3>
+                <p className="mt-1 text-sm text-slate-600">{a.detail}</p>
+              </li>
+            ))}
+          </ul>
+          {alumni.destinations && (
+            <>
+              <h3 className="mt-8 text-xl font-semibold text-navy-800">{alumni.heading}</h3>
+              <p className="mt-1 text-sm text-slate-600">{alumni.subheading}</p>
+              <dl className="mt-4 divide-y divide-slate-200 border-y border-slate-300">
+                {alumni.destinations.map((d) => (
+                  <div key={d.pathway} className="gap-6 py-3 text-sm sm:grid sm:grid-cols-3">
+                    <dt className="font-semibold">{d.pathway}</dt>
+                    <dd className="text-slate-600 sm:col-span-2">{d.detail}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
+        </Section>
+
+        <Section id="activities" title="Activities and Skills" shaded>
+          <div className="grid gap-8 lg:grid-cols-2">
+            <DetailList
+              title="Programs"
+              rows={(courses.nonAcademic ?? []).map((p) => [p.title, p.description])}
+            />
+            <DetailList title="Clubs and events" rows={clubs.map((c) => [c.name, c.schedule])} />
+          </div>
+        </Section>
+
+        <Section id="contact" title="Admissions and Contact">
+          <div className="grid gap-8 lg:grid-cols-2">
+            <p className="max-w-prose text-base text-slate-700">
+              For admissions, fees and visits, please call, write to or visit the school office
+              during office hours.
+            </p>
+            <dl className="divide-y divide-slate-200 border-y border-slate-300 text-sm">
+              {[
+                ["Address", contact.address],
+                ["Phone", contact.phone],
+                ["Email", contact.email],
+                ["Office hours", contact.hours],
+              ].map(([label, value]) => (
+                <div key={label} className="grid grid-cols-3 gap-4 py-3">
+                  <dt className="font-semibold">{label}</dt>
+                  <dd className="col-span-2 break-words text-slate-700">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </Section>
+      </main>
+      <SiteFooter school={school} contact={contact} />
+    </div>
+  );
+}
+
+function Section({
+  id,
+  title,
+  shaded = false,
+  children,
+}: {
+  id: string;
+  title: string;
+  shaded?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section id={id} className={shaded ? "border-y border-slate-300 bg-slate-50" : ""}>
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <h2 className="mb-6 text-2xl font-semibold text-navy-800 sm:text-3xl">
+          {title}
+          <span aria-hidden="true" className="mt-2 block h-0.5 w-14 bg-gold-500" />
+        </h2>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function DetailList({ title, rows }: { title: string; rows: [string, string][] }) {
+  return (
+    <div>
+      <h3 className="text-lg font-semibold text-navy-700">{title}</h3>
+      <dl className="mt-3 divide-y divide-slate-200 border-y border-slate-300 bg-white text-sm">
+        {rows.map(([name, detail]) => (
+          <div key={name} className="px-4 py-3">
+            <dt className="font-semibold">{name}</dt>
+            <dd className="mt-0.5 text-slate-600">{detail}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
