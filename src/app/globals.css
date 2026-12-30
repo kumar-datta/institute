@@ -1,20 +1,67 @@
 @import "tailwindcss";
 
-:root {
-  /* Every page has a light design, so boxes and text stay light-mode in dark mode too. */
-  color-scheme: only light;
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * The look of the whole site is set here: colours, type, corners and spacing.
+ * Shared pieces are in src/components/ui and src/components/site.
+ */
+@theme {
+  /* Navy is the main colour. Gold is only for thin lines and small marks. */
+  --color-navy-50: #f1f4f8;
+  --color-navy-100: #e2e8f0;
+  --color-navy-200: #c6d1e0;
+  --color-navy-300: #9db0c9;
+  --color-navy-400: #6b83a5;
+  --color-navy-500: #41608c;
+  --color-navy-600: #1f4171;
+  --color-navy-700: #17335b;
+  --color-navy-800: #112747;
+  --color-navy-900: #0c1c35;
+  --color-navy-950: #081325;
+  --color-gold-300: #e3c67e;
+  --color-gold-500: #b48a2c;
+  --color-gold-700: #7a5a13;
+
+  /* Square, printed-form corners */
+  --radius-control: 3px;
+  --radius-panel: 4px;
+
+  /* The body font runs small, so these sizes are a little larger than usual */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.15rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.4rem;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-sans-latin), var(--font-sans-ext), var(--font-telugu), var(--font-devanagari),
+    "Segoe UI", Arial, sans-serif;
+  --font-serif: var(--font-serif-latin), var(--font-serif-ext), var(--font-telugu),
+    var(--font-devanagari), Georgia, "Times New Roman", serif;
+}
+
+:root {
+  /* Every page has a light design, so boxes and text stay light-mode in dark mode too. */
+  color-scheme: only light;
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    background: #ffffff;
+    color: var(--color-slate-900);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
   input,
   select,
   textarea {
@@ -24,10 +71,39 @@
   ::placeholder {
     color: var(--color-slate-600);
   }
+
+  :focus-visible {
+    outline: 2px solid var(--color-navy-500);
+    outline-offset: 2px;
+  }
+
+  .on-navy :focus-visible {
+    outline-color: var(--color-gold-300);
+  }
+
+  /* Keeps hidden labels inside the scrolling box, so they cannot widen the page. */
+  .overflow-x-auto {
+    position: relative;
+  }
+
+  /* Names and dates stay on one line; a wide table scrolls inside its own box. */
+  table:not(.wrap-first) :is(td, th):first-child {
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  body {
+    background: #ffffff;
+  }
 }
