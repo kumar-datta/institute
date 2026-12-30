@@ -45,7 +45,7 @@ const ROLE_META: Record<
     heading: "Student Login",
     idLabel: "Student ID",
     idPlaceholder: "e.g. BEC2601",
-    subtitle: "Enter your Student ID, password, and Class / Standard.",
+    subtitle: "Enter your student ID and password.",
   },
 };
 
@@ -53,7 +53,6 @@ export function LoginForm({ role, instituteName }: LoginFormProps) {
   const router = useRouter();
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
-  const [standard, setStandard] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -73,7 +72,6 @@ export function LoginForm({ role, instituteName }: LoginFormProps) {
           loginId: loginId.trim(),
           password,
           role,
-          ...(role === "student" ? { standard: Number(standard) } : {}),
         }),
       });
 
@@ -173,35 +171,9 @@ export function LoginForm({ role, instituteName }: LoginFormProps) {
                 value={loginId}
                 onChange={(e) => setLoginId(e.target.value)}
                 placeholder={meta.idPlaceholder}
-                className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
-
-            {role === "student" && (
-              <div>
-                <label
-                  htmlFor="standard"
-                  className="block text-sm font-medium text-slate-700"
-                >
-                  Class / Standard
-                </label>
-                <select
-                  id="standard"
-                  name="standard"
-                  required
-                  value={standard}
-                  onChange={(e) => setStandard(e.target.value)}
-                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                >
-                  <option value="">Select your class / standard</option>
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      Class {lvl} ({lvl}th Standard)
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             <div>
               <label
@@ -220,7 +192,7 @@ export function LoginForm({ role, instituteName }: LoginFormProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
                 <button
                   type="button"

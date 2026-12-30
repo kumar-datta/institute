@@ -38,7 +38,6 @@ export async function POST(req: NextRequest) {
     loginId?: string;
     password?: string;
     role?: string;
-    standard?: number | string;
   };
   try {
     body = await req.json();
@@ -56,14 +55,7 @@ export async function POST(req: NextRequest) {
 
   const loginId = normalizeLoginId(rawLoginId);
   if (!allowAccountAttempt(loginId)) return tooMany();
-  const user = await prisma.user.findUnique({
-    where: { loginId },
-    include: {
-      studentProfile: {
-        include: { grade: true },
-      },
-    },
-  });
+  const user = await prisma.user.findUnique({ where: { loginId } });
 
   if (!user || user.role !== role || user.status !== UserStatus.ACTIVE) {
     await logAudit({
@@ -124,38 +116,6 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
-  }
-
-  // Verify student's entered Class / Standard matches their registered standard
-  if (role === Role.STUDENT) {
-    const enteredStandard = Number(body.standard);
-    const registeredLevel = user.studentProfile?.grade?.level;
-    if (
-      !Number.isInteger(enteredStandard) ||
-      enteredStandard < 1 ||
-      enteredStandard > 12 ||
-      enteredStandard !== registeredLevel
-    ) {
-      await logAudit({
-        action: "LOGIN_FAILED",
-        targetId: user.id,
-        metadata: {
-          loginId,
-          portalRole: role,
-          reason: "standard_mismatch",
-          enteredStandard,
-          registeredLevel,
-        },
-        ipAddress,
-      });
-      return NextResponse.json(
-        {
-          error:
-            "Entered Class / Standard does not match your registered student details.",
-        },
-        { status: 401 }
-      );
-    }
   }
 
   await prisma.user.update({
