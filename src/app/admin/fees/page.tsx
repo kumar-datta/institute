@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { classFees } from "@/lib/class-fees";
 import { paymentWhere, parseCourseFilter, parsePaidFilter } from "@/lib/dashboard";
 import { prisma } from "@/lib/db";
-import { allStudentFees, METHOD_LABEL, whatIsDue } from "@/lib/fees";
+import { allStudentFees, creditsOfInactiveStudents, METHOD_LABEL, whatIsDue } from "@/lib/fees";
 import { reminderText, whatsAppLink } from "@/lib/notifications";
 import { reminderEmailSetup } from "@/lib/reminder-email";
 import { academicYear, dayKey, formatDate, formatDateTime, monthKey } from "@/lib/time";
@@ -34,7 +34,7 @@ export default async function AdminFeesPage({
   const month = monthKey(new Date());
   const where: Prisma.PaymentWhereInput = paymentWhere(course, paid);
   const students = await allStudentFees();
-  const [grades, payments, total, reminders, email] = await Promise.all([
+  const [grades, payments, total, reminders, email, inactiveCredits] = await Promise.all([
     classFees(),
     prisma.payment.findMany({
       where,
@@ -65,6 +65,7 @@ export default async function AdminFeesPage({
       orderBy: { student: { name: "asc" } },
     }),
     reminderEmailSetup(),
+    creditsOfInactiveStudents(),
   ]);
   const share = (p: { amountPaise: number | null; tuitionPaise: number | null }) =>
     course === "tuition"
@@ -134,6 +135,7 @@ export default async function AdminFeesPage({
         today={dayKey(new Date())}
         year={academicYear()}
         students={students}
+        inactiveCredits={inactiveCredits}
         classFees={grades}
         course={course}
         paid={paid}

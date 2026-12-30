@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Role } from "@prisma/client";
+import { MonthList } from "@/components/AdvanceChoice";
 import { DemoPayment } from "@/components/DemoPayment";
 import { secondaryButton } from "@/components/ui/Modal";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { studentFees } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
 import { paymentGateway } from "@/lib/payment-gateway";
 
@@ -16,6 +18,10 @@ export default async function DemoPaymentPage({ params }: { params: Promise<{ id
   });
   if (!order || paymentGateway()?.name !== "DEMO") notFound();
   if (order.paymentId) redirect(`/student/fees/receipt/${order.paymentId}`);
+
+  const ahead = order.paidThrough
+    ? (await studentFees(user.id))?.advance.find((o) => o.through === order.paidThrough)
+    : undefined;
 
   return (
     <div className="mx-auto max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6">
@@ -34,6 +40,9 @@ export default async function DemoPaymentPage({ params }: { params: Promise<{ id
           <dd className="text-xl font-bold">{formatPaise(order.amountPaise)}</dd>
         </div>
       </dl>
+      {order.status === "PENDING" && ahead?.totalPaise === order.amountPaise && (
+        <MonthList months={ahead.months} totalPaise={ahead.totalPaise} />
+      )}
       {order.status === "PENDING" ? (
         <DemoPayment orderId={order.id} />
       ) : (

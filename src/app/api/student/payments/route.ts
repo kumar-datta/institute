@@ -14,6 +14,11 @@ export async function POST(req: NextRequest) {
   const requestId = text(body?.requestId, 100);
   if (!amountPaise) return fail("Enter an amount in rupees.");
   if (requestId.length < 8) return fail("Invalid request.");
-  const result = await startOnlinePayment({ studentId: auth.user.id, amountPaise, requestId });
+  const result = await startOnlinePayment({
+    studentId: auth.user.id,
+    amountPaise,
+    paidThrough: text(body?.through, 7) || null,
+    requestId,
+  });
   return result.ok ? NextResponse.json({ url: result.url }) : fail(result.error, result.status);
 }

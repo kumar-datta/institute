@@ -3,14 +3,13 @@ import { prisma } from "./db";
 import { formatPaise } from "./money";
 import { dayKey, monthKey } from "./time";
 import {
-  amountForDays,
+  chargeFor,
   CourseDetails,
-  DAYS_IN_FEE_MONTH,
-  daysCharged,
   explainAmount,
   firstChargeMonth,
   monthName,
   monthRange,
+  unpaidParts,
 } from "./tuition-math";
 
 type Tx = Prisma.TransactionClient;
@@ -56,12 +55,6 @@ async function missingCharges(db: Tx, who: Who, now: Date) {
   });
 }
 
-function chargeFor(month: string, joinedDay: string, feePaise: number) {
-  const days =
-    month === joinedDay.slice(0, 7) ? daysCharged(Number(joinedDay.slice(8))) : DAYS_IN_FEE_MONTH;
-  return { month, feePaise, days, amountPaise: amountForDays(feePaise, days) };
-}
-
 export async function addMissingCharges(tx: Tx, who: Who = {}, now = new Date()) {
   for (const charge of await missingCharges(tx, who, now)) {
     await tx.tuitionCharge.upsert({
@@ -84,6 +77,41 @@ export async function ensureCharges(who: Who = {}, now = new Date()) {
   );
 }
 
+/** Tuition money received so far, less reversals. */
+async function tuitionPaid(tx: Tx, studentId: string): Promise<number> {
+  const { _sum } = await tx.payment.aggregate({
+    where: { studentId },
+    _sum: { tuitionPaise: true },
+  });
+  return _sum.tuitionPaise ?? 0;
+}
+
+/**
+ * Removes the charges of later months, for a student who leaves or changes
+ * course. Payments stay, so what was paid ahead becomes advance credit.
+ */
+export async function dropMonthsAhead(tx: Tx, studentId: string, now = new Date()) {
+  await tx.tuitionCharge.deleteMany({ where: { studentId, month: { gt: monthKey(now) } } });
+}
+
+/** After a payment is reversed, later months that are no longer paid are removed. */
+export async function dropUnpaidMonthsAhead(tx: Tx, studentId: string, now = new Date()) {
+  const charges = await tx.tuitionCharge.findMany({ where: { studentId } });
+  const unpaid = unpaidParts(charges, await tuitionPaid(tx, studentId)).map((u) => u.month);
+  await tx.tuitionCharge.deleteMany({
+    where: { studentId, month: { gt: monthKey(now), in: unpaid } },
+  });
+}
+
+/** Tuition money that is more than the charges up to this month. */
+export async function advanceCredit(tx: Tx, studentId: string, now = new Date()): Promise<number> {
+  const { _sum } = await tx.tuitionCharge.aggregate({
+    where: { studentId, month: { lte: monthKey(now) } },
+    _sum: { amountPaise: true },
+  });
+  return Math.max((await tuitionPaid(tx, studentId)) - (_sum.amountPaise ?? 0), 0);
+}
+
 /**
  * Works out what a change of course or joining date does to a student's
  * charges. The lines are shown to the admin, and apply() makes the change.
@@ -96,25 +124,33 @@ export async function planCourseChange(
   now = new Date()
 ): Promise<{ lines: string[]; tuitionFrom: string | null; apply: () => Promise<void> }> {
   const current = monthKey(now);
-  const [profile, charges, plan] = await Promise.all([
+  const [profile, charges, plan, credit] = await Promise.all([
     tx.studentProfile.findUniqueOrThrow({ where: { userId: studentId } }),
     tx.tuitionCharge.findMany({ where: { studentId }, orderBy: { month: "asc" } }),
     tx.tuitionPlan.findUnique({ where: { gradeId: next.gradeId } }),
+    advanceCredit(tx, studentId, now),
   ]);
   const nothing = async () => {};
-  const feePaise = next.monthlyFeePaise ?? plan?.amountPaise ?? 0;
-  const charged = charges.reduce((sum, c) => sum + c.amountPaise, 0);
+  const feePaise = next.monthlyFeePaise ?? plan?.amountPaise ?? null;
+  const charged = charges
+    .filter((c) => c.month <= current)
+    .reduce((sum, c) => sum + c.amountPaise, 0);
 
   if (next.courseType === "FULL_TIME") {
     if (profile.courseType === "FULL_TIME") return { lines: [], tuitionFrom: null, apply: nothing };
     return {
       tuitionFrom: null,
-      apply: nothing,
+      apply: () => dropMonthsAhead(tx, studentId, now),
       lines: [
         "The full yearly fee for the class applies, whatever the joining date.",
         `Tuition charges made so far (${formatPaise(charged)}) stay, and any unpaid part is still due.`,
         "No more monthly tuition charges are made.",
         "Payments already recorded do not change. Tuition payments do not count towards the yearly fee.",
+        ...(credit > 0
+          ? [
+              `${formatPaise(credit)} was paid in advance. It stays as advance credit for tuition. To use it for the yearly fee, reverse that payment and record it again.`,
+            ]
+          : []),
       ],
     };
   }
@@ -125,7 +161,6 @@ export async function planCourseChange(
   if (profile.courseType === "FULL_TIME") {
     const from = joinedMonth > current ? joinedMonth : current;
     const existing = charges.find((c) => c.month === from);
-    const first = chargeFor(from, joined, feePaise);
     return {
       tuitionFrom: from,
       apply: nothing,
@@ -133,9 +168,14 @@ export async function planCourseChange(
         "The yearly fee stops applying to this student, along with any discount or unpaid part of it.",
         existing
           ? `${monthName(from)} already has a tuition charge of ${formatPaise(existing.amountPaise)}, which stays.`
-          : `Monthly tuition starts in ${monthName(from)}: ${explainAmount(first.feePaise, first.days)}.`,
-        `After that, ${formatPaise(feePaise)} is charged every month.`,
+          : feePaise !== null
+          ? `Monthly tuition starts in ${monthName(from)}: ${explainAmount(feePaise, chargeFor(from, joined, feePaise).days)}.`
+          : `Monthly tuition starts in ${monthName(from)}.`,
+        feePaise !== null
+          ? `After that, ${formatPaise(feePaise)} is charged every month.`
+          : "The class has no monthly fee yet, so nothing is charged until you set it. Then every month since the start is charged.",
         "Payments already recorded do not change. Payments for the yearly fee do not count towards tuition.",
+        ...(credit > 0 ? [`The advance credit of ${formatPaise(credit)} is used for tuition.`] : []),
       ],
     };
   }
@@ -158,9 +198,12 @@ export async function planCourseChange(
     .map((c) => ({ id: c.id, was: c.amountPaise, ...chargeFor(c.month, joined, c.feePaise) }))
     .filter((c) => c.was !== c.amountPaise);
   const have = new Set(charges.map((c) => c.month));
-  const added = monthRange(tuitionFrom, current)
-    .filter((month) => !have.has(month))
-    .map((month) => chargeFor(month, joined, feePaise));
+  const added =
+    feePaise === null
+      ? []
+      : monthRange(tuitionFrom, current)
+          .filter((month) => !have.has(month))
+          .map((month) => chargeFor(month, joined, feePaise));
 
   const lines = [
     ...removed.map((c) => `${monthName(c.month)}: the charge of ${formatPaise(c.amountPaise)} is removed.`),

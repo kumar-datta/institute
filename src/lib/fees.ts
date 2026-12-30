@@ -1,9 +1,21 @@
 import { PaymentMethod, Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { formatPaise } from "./money";
-import { academicYear, dayKey, parseDay } from "./time";
-import { ensureCharges } from "./tuition";
-import { Course, monthName } from "./tuition-math";
+import { academicYear, dayKey, monthKey, parseDay } from "./time";
+import { dropUnpaidMonthsAhead, ensureCharges } from "./tuition";
+import {
+  addMonths,
+  AdvanceOption,
+  advanceOptions,
+  chargeFor,
+  Course,
+  MonthAmount,
+  monthName,
+  monthRange,
+  monthsPaidBy,
+  sumPaise,
+  unpaidParts,
+} from "./tuition-math";
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: "Cash",
@@ -38,12 +50,17 @@ export interface StudentFees {
   /** Tuition: this student's monthly fee, or null when it is not set. */
   monthlyPaise: number | null;
   hasOwnMonthlyFee: boolean;
-  /** Tuition charges and payments of all years, so unpaid months carry over. */
+  /** Tuition charges up to this month and payments, of all years. Unpaid months carry over. */
   chargedPaise: number;
   tuitionPaidPaise: number;
   tuitionDuePaise: number;
-  /** Tuition months that are not fully paid, oldest first. */
-  unpaidMonths: string[];
+  /** What is left to pay for each month up to this one, oldest first. */
+  unpaid: MonthAmount[];
+  /** Tuition money paid beyond this month, and the last later month it fully pays. */
+  creditPaise: number;
+  paidThrough: string | null;
+  /** The ways to pay ahead. Empty for full-time and inactive students. */
+  advance: AdvanceOption[];
   paidPaise: number;
   duePaise: number;
 }
@@ -51,7 +68,13 @@ export interface StudentFees {
 type Db = Prisma.TransactionClient | typeof prisma;
 
 /** Fee details of the matching students, in a fixed number of queries. */
-async function loadFees(where: Prisma.UserWhereInput, year: string, db: Db): Promise<StudentFees[]> {
+async function loadFees(
+  where: Prisma.UserWhereInput,
+  year: string,
+  db: Db,
+  now = new Date()
+): Promise<StudentFees[]> {
+  const current = monthKey(now);
   const students = { role: "STUDENT" as const, studentProfile: { isNot: null }, ...where };
   const [users, plans, tuitionPlans, discounts, yearly, tuition, charges] = await Promise.all([
     db.user.findMany({
@@ -60,8 +83,16 @@ async function loadFees(where: Prisma.UserWhereInput, year: string, db: Db): Pro
         id: true,
         name: true,
         loginId: true,
+        status: true,
         studentProfile: {
-          select: { courseType: true, monthlyFeePaise: true, grade: true, section: true },
+          select: {
+            courseType: true,
+            monthlyFeePaise: true,
+            joinedOn: true,
+            tuitionFrom: true,
+            grade: true,
+            section: true,
+          },
         },
       },
       orderBy: { name: "asc" },
@@ -92,7 +123,8 @@ async function loadFees(where: Prisma.UserWhereInput, year: string, db: Db): Pro
 
   return users
     .map((u): StudentFees => {
-      const { grade, section, courseType, monthlyFeePaise } = u.studentProfile!;
+      const { grade, section, courseType, monthlyFeePaise, joinedOn, tuitionFrom } =
+        u.studentProfile!;
       const fullTime = courseType === "FULL_TIME";
       const planPaise = fullTime ? planOf.get(grade.id) ?? null : null;
       const discountPaise = fullTime ? discountOf.get(u.id) ?? 0 : 0;
@@ -100,12 +132,12 @@ async function loadFees(where: Prisma.UserWhereInput, year: string, db: Db): Pro
       const yearlyDuePaise = Math.max((planPaise ?? 0) - discountPaise - yearlyPaidPaise, 0);
 
       const tuitionPaidPaise = tuitionPaidOf.get(u.id) ?? 0;
-      let chargedPaise = 0;
-      const unpaidMonths: string[] = [];
-      for (const c of chargesOf.get(u.id) ?? []) {
-        chargedPaise += c.amountPaise;
-        if (c.amountPaise > 0 && chargedPaise > tuitionPaidPaise) unpaidMonths.push(c.month);
-      }
+      const charges = chargesOf.get(u.id) ?? [];
+      const soFar = charges.filter((c) => c.month <= current);
+      const chargedPaise = soFar.reduce((sum, c) => sum + c.amountPaise, 0);
+      const stillUnpaid = new Set(unpaidParts(charges, tuitionPaidPaise).map((m) => m.month));
+      const paidAhead = charges.filter((c) => c.month > current && !stillUnpaid.has(c.month));
+      const monthlyPaise = fullTime ? null : monthlyFeePaise ?? tuitionPlanOf.get(grade.id) ?? null;
       const tuitionDuePaise = Math.max(chargedPaise - tuitionPaidPaise, 0);
       return {
         id: u.id,
@@ -120,12 +152,25 @@ async function loadFees(where: Prisma.UserWhereInput, year: string, db: Db): Pro
         discountPaise,
         yearlyPaidPaise,
         yearlyDuePaise,
-        monthlyPaise: fullTime ? null : monthlyFeePaise ?? tuitionPlanOf.get(grade.id) ?? null,
+        monthlyPaise,
         hasOwnMonthlyFee: !fullTime && monthlyFeePaise !== null,
         chargedPaise,
         tuitionPaidPaise,
         tuitionDuePaise,
-        unpaidMonths,
+        unpaid: unpaidParts(soFar, tuitionPaidPaise),
+        creditPaise: Math.max(tuitionPaidPaise - chargedPaise, 0),
+        paidThrough: paidAhead.at(-1)?.month ?? null,
+        advance:
+          monthlyPaise !== null && tuitionFrom && u.status === "ACTIVE"
+            ? advanceOptions({
+                charges,
+                paidPaise: tuitionPaidPaise,
+                tuitionFrom,
+                joinedDay: joinedOn ? dayKey(joinedOn) : "",
+                feePaise: monthlyPaise,
+                current,
+              })
+            : [],
         paidPaise: (fullTime ? yearlyPaidPaise : 0) + tuitionPaidPaise,
         duePaise: yearlyDuePaise + tuitionDuePaise,
       };
@@ -134,26 +179,33 @@ async function loadFees(where: Prisma.UserWhereInput, year: string, db: Db): Pro
 }
 
 /** Fees of every active student for the current school year. */
-export async function allStudentFees(): Promise<StudentFees[]> {
-  await ensureCharges();
-  return loadFees({ status: "ACTIVE" }, academicYear(), prisma);
+export async function allStudentFees(now = new Date()): Promise<StudentFees[]> {
+  await ensureCharges({}, now);
+  return loadFees({ status: "ACTIVE" }, academicYear(now), prisma, now);
+}
+
+/** Inactive students whose tuition was paid ahead, so the money is not forgotten. */
+export async function creditsOfInactiveStudents(): Promise<StudentFees[]> {
+  const inactive = await loadFees({ status: "INACTIVE" }, academicYear(), prisma);
+  return inactive.filter((s) => s.creditPaise > 0);
 }
 
 /** Fees of one student, or null when there is no such student. */
 export async function studentFees(
   studentId: string,
-  year = academicYear()
+  year = academicYear(),
+  now = new Date()
 ): Promise<StudentFees | null> {
-  await ensureCharges({ studentId });
-  return (await loadFees({ id: studentId }, year, prisma))[0] ?? null;
+  await ensureCharges({ studentId }, now);
+  return (await loadFees({ id: studentId }, year, prisma, now))[0] ?? null;
 }
 
 /** "Yearly fee 2026-27" or "Tuition for November and December 2026" */
 export function whatIsDue(fees: StudentFees, year = academicYear()): string {
   const parts: string[] = [];
   if (fees.yearlyDuePaise > 0) parts.push(`Yearly fee ${year}`);
-  if (fees.unpaidMonths.length > 0) {
-    const names = fees.unpaidMonths.map(monthName);
+  if (fees.unpaid.length > 0) {
+    const names = fees.unpaid.map((m) => monthName(m.month));
     parts.push(
       names.length > 3
         ? `Tuition for ${names.length} months, ${names[0]} to ${names[names.length - 1]}`
@@ -172,11 +224,60 @@ async function nextReceiptNumber(tx: Prisma.TransactionClient, year: string): Pr
   return `BEC/${year}/${String(value).padStart(4, "0")}`;
 }
 
+/** Finds the chosen way of paying ahead and checks that its total has not changed. */
+export function findAdvance(
+  fees: StudentFees,
+  through: string,
+  amountPaise: number
+): { ok: true; option: AdvanceOption } | { ok: false; error: string } {
+  const option = fees.advance.find((o) => o.through === through);
+  if (!option) {
+    return { ok: false, error: "These months are already paid or cannot be paid now. Check the fees again." };
+  }
+  if (option.totalPaise !== amountPaise) {
+    return {
+      ok: false,
+      error: `The total is now ${formatPaise(option.totalPaise)}. Check the months and try again.`,
+    };
+  }
+  return { ok: true, option };
+}
+
+/** Saves the charges of the months paid ahead, so a later fee change leaves them alone. */
+async function chargeMonthsAhead(
+  tx: Prisma.TransactionClient,
+  studentId: string,
+  option: AdvanceOption,
+  now: Date
+) {
+  const { joinedOn, tuitionFrom, monthlyFeePaise, grade } =
+    await tx.studentProfile.findUniqueOrThrow({
+      where: { userId: studentId },
+      include: { grade: { include: { tuitionPlan: true } } },
+    });
+  const feePaise = monthlyFeePaise ?? grade.tuitionPlan!.amountPaise;
+  const next = addMonths(monthKey(now), 1);
+  for (const month of monthRange(tuitionFrom! > next ? tuitionFrom! : next, option.through)) {
+    await tx.tuitionCharge.upsert({
+      where: { studentId_month: { studentId, month } },
+      update: {},
+      create: { studentId, ...chargeFor(month, joinedOn ? dayKey(joinedOn) : "", feePaise) },
+    });
+  }
+}
+
+/** The tuition months that a payment paid, or an empty list for older payments. */
+export function monthsOf(payment: { tuitionMonths: string | null }): MonthAmount[] {
+  return payment.tuitionMonths ? JSON.parse(payment.tuitionMonths) : [];
+}
+
 type Result = { ok: true; id: string } | { ok: false; error: string; status?: number };
 
 export async function recordPayment(input: {
   studentId: string;
   amountPaise: number;
+  /** Set to pay tuition ahead: the last month to pay, "2027-03". */
+  through?: string | null;
   day: string;
   method: PaymentMethod;
   note: string | null;
@@ -205,24 +306,31 @@ export async function recordPayment(input: {
       // Taking the number first makes payments wait their turn, so two people
       // cannot both collect the same remaining balance.
       const receiptNo = await nextReceiptNumber(tx, year);
-      const [status] = await loadFees({ id: input.studentId }, year, tx);
+      const [status] = await loadFees({ id: input.studentId }, year, tx, now);
       if (!status) throw new RejectedPayment("Student not found.");
       if (status.duePaise === 0 && status.planPaise === null && status.monthlyPaise === null) {
         throw new RejectedPayment("Set the fee for this class before recording a payment.");
       }
-      if (input.amountPaise > status.duePaise) {
+      const ahead = input.through ? findAdvance(status, input.through, input.amountPaise) : null;
+      if (ahead && !ahead.ok) throw new RejectedPayment(ahead.error);
+      if (ahead?.ok) await chargeMonthsAhead(tx, input.studentId, ahead.option, now);
+      if (!ahead && input.amountPaise > status.duePaise) {
         throw new RejectedPayment(
           `This is more than the balance of ${formatPaise(status.duePaise)}.`
         );
       }
+      // Unpaid tuition months are paid first.
+      const months = ahead?.ok
+        ? ahead.option.months
+        : monthsPaidBy(status.unpaid, input.amountPaise);
       const payment = await tx.payment.create({
         data: {
           receiptNo,
           studentId: input.studentId,
           academicYear: year,
           amountPaise: input.amountPaise,
-          // Unpaid tuition months are paid first.
-          tuitionPaise: Math.min(input.amountPaise, status.tuitionDuePaise),
+          tuitionPaise: sumPaise(months),
+          tuitionMonths: months.length > 0 ? JSON.stringify(months) : null,
           method: input.method,
           // Today's payments keep the time. Older ones only have a date.
           paidOn: input.day === dayKey(now) ? now : day,
@@ -265,22 +373,25 @@ export async function reversePayment(input: {
     return { ok: false, error: "This payment was already reversed.", status: 409 };
   }
   try {
-    const entry = await prisma.$transaction(async (tx) =>
-      tx.payment.create({
+    const entry = await prisma.$transaction(async (tx) => {
+      const reversal = await tx.payment.create({
         data: {
           receiptNo: await nextReceiptNumber(tx, original.academicYear),
           studentId: original.studentId,
           academicYear: original.academicYear,
           amountPaise: -original.amountPaise,
           tuitionPaise: -original.tuitionPaise,
+          tuitionMonths: original.tuitionMonths,
           method: original.method,
           paidOn: new Date(),
           note: input.reason,
           recordedById: input.recordedById,
           reversesId: original.id,
         },
-      })
-    );
+      });
+      await dropUnpaidMonthsAhead(tx, original.studentId);
+      return reversal;
+    });
     return { ok: true, id: entry.id };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {

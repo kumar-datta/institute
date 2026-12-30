@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import { recordPayment, RejectedPayment, studentFees } from "./fees";
+import { findAdvance, recordPayment, RejectedPayment, studentFees } from "./fees";
 import { formatPaise } from "./money";
 import { paymentGateway } from "./payment-gateway";
 import { dayKey, startOfDay } from "./time";
@@ -7,17 +7,24 @@ import { dayKey, startOfDay } from "./time";
 const MAX_TRIES_PER_DAY = 20;
 const OFF = { ok: false as const, error: "Online payment is not available. Please pay at the office.", status: 503 };
 
-/** Starts one online payment for the student's own balance, or part of it. */
+/** Starts one online payment for the student's own balance, part of it, or months ahead. */
 export async function startOnlinePayment(input: {
   studentId: string;
   amountPaise: number;
+  /** The last month to pay when paying tuition ahead. */
+  paidThrough: string | null;
   requestId: string;
 }): Promise<{ ok: true; url: string } | { ok: false; error: string; status?: number }> {
   const gateway = paymentGateway();
   if (!gateway) return OFF;
   const fees = await studentFees(input.studentId);
-  if (!fees || fees.duePaise === 0) return { ok: false, error: "You have nothing to pay." };
-  if (input.amountPaise > fees.duePaise) {
+  if (!fees) return { ok: false, error: "You have nothing to pay." };
+  if (input.paidThrough) {
+    const ahead = findAdvance(fees, input.paidThrough, input.amountPaise);
+    if (!ahead.ok) return ahead;
+  } else if (fees.duePaise === 0) {
+    return { ok: false, error: "You have nothing to pay." };
+  } else if (input.amountPaise > fees.duePaise) {
     return { ok: false, error: `This is more than your balance of ${formatPaise(fees.duePaise)}.` };
   }
   const tries = await prisma.onlinePayment.count({
@@ -70,6 +77,7 @@ export async function finishOnlinePayment(
       const result = await recordPayment({
         studentId,
         amountPaise: order.amountPaise,
+        through: order.paidThrough,
         day: dayKey(new Date()),
         method: gateway.method,
         note: null,

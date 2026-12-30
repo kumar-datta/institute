@@ -8,7 +8,9 @@ import type { ClassFee } from "@/lib/class-fees";
 import type { CourseFilter, PaidFilter } from "@/lib/dashboard";
 import type { StudentFees } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
+import { monthName } from "@/lib/tuition-math";
 import { ClassFees } from "./ClassFees";
+import { PaymentFields } from "./PaymentFields";
 import { EmailInfo, ReminderPanel, ReminderRow } from "./ReminderPanel";
 import {
   FormError,
@@ -54,6 +56,7 @@ export function FeesClient({
   today,
   year,
   students,
+  inactiveCredits,
   classFees,
   course,
   paid,
@@ -67,6 +70,8 @@ export function FeesClient({
   today: string;
   year: string;
   students: StudentFees[];
+  /** Inactive students with tuition paid in advance. */
+  inactiveCredits: StudentFees[];
   classFees: ClassFee[];
   course: CourseFilter;
   paid: PaidFilter;
@@ -115,7 +120,11 @@ export function FeesClient({
             form
           );
     setSaving(false);
-    if (result.error !== null) return setError(result.error);
+    if (result.error !== null) {
+      setError(result.error);
+      // The amounts may have changed since the page was opened.
+      return router.refresh();
+    }
     setDialog(null);
     if (dialog.kind === "pay") router.push(`/admin/fees/receipt/${result.data.id}`);
     else router.refresh();
@@ -259,7 +268,7 @@ export function FeesClient({
                         ? formatPaise(s.planPaise)
                         : s.monthlyPaise !== null
                         ? `${formatPaise(s.monthlyPaise)} a month`
-                        : "Not set"}
+                        : "Fee not set"}
                       {s.chargedPaise > 0 && (
                         <div className="text-xs text-slate-500">
                           {formatPaise(s.chargedPaise)} tuition charged so far
@@ -269,7 +278,17 @@ export function FeesClient({
                     <td className={`${td} text-right`}>
                       {s.discountPaise ? formatPaise(s.discountPaise) : "—"}
                     </td>
-                    <td className={`${td} text-right`}>{formatPaise(s.paidPaise)}</td>
+                    <td className={`${td} text-right`}>
+                      {formatPaise(s.paidPaise)}
+                      {s.creditPaise > 0 && (
+                        <div className="text-xs text-slate-500">
+                          {formatPaise(s.creditPaise)}{" "}
+                          {s.paidThrough
+                            ? `paid ahead to ${monthName(s.paidThrough)}`
+                            : "advance credit"}
+                        </div>
+                      )}
+                    </td>
                     <td className={`${td} text-right font-semibold text-slate-900`}>
                       {formatPaise(dueFor(s))}
                     </td>
@@ -286,8 +305,8 @@ export function FeesClient({
                       <button
                         type="button"
                         onClick={() => openPayment(s)}
-                        disabled={s.duePaise === 0}
-                        className={`${linkButton} disabled:text-slate-400`}
+                        disabled={s.duePaise === 0 && s.advance.length === 0}
+                        className={`${linkButton} disabled:text-slate-500`}
                       >
                         Record payment
                       </button>
@@ -297,6 +316,26 @@ export function FeesClient({
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {tab === "dues" && inactiveCredits.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">
+          <h2 className="font-bold text-slate-900">Advance credit of inactive students</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            It is used for tuition if the student returns. To give the money back, reverse the
+            payment under Payments.
+          </p>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {inactiveCredits.map((s) => (
+              <li key={s.id} className="flex justify-between gap-4 py-2">
+                <span>
+                  {s.name} ({s.gradeName}, {s.loginId})
+                </span>
+                <strong className="text-slate-900">{formatPaise(s.creditPaise)}</strong>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -404,61 +443,11 @@ export function FeesClient({
           <form onSubmit={save} className="mt-4 space-y-4">
             <FormError message={error} />
             {dialog.kind === "pay" && (
-              <>
-                <label className={labelClass}>
-                  Student
-                  <select
-                    name="studentId"
-                    required
-                    defaultValue={dialog.student?.id ?? ""}
-                    className={inputClass}
-                  >
-                    <option value="">Choose a student</option>
-                    {students
-                      .filter((s) => s.duePaise > 0)
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} ({s.gradeName}, {s.loginId}), due {formatPaise(s.duePaise)}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className={labelClass}>
-                    Amount (₹)
-                    <input name="amount" required inputMode="decimal" className={inputClass} />
-                  </label>
-                  <label className={labelClass}>
-                    Date
-                    <input
-                      name="date"
-                      type="date"
-                      required
-                      max={today}
-                      defaultValue={today}
-                      className={inputClass}
-                    />
-                  </label>
-                </div>
-                <label className={labelClass}>
-                  Paid by
-                  <select name="method" defaultValue="CASH" className={inputClass}>
-                    <option value="CASH">Cash</option>
-                    <option value="UPI">UPI</option>
-                    <option value="BANK">Bank transfer</option>
-                    <option value="CHEQUE">Cheque</option>
-                  </select>
-                </label>
-                <label className={labelClass}>
-                  Note (optional)
-                  <input
-                    name="note"
-                    maxLength={300}
-                    placeholder="Such as a cheque number"
-                    className={inputClass}
-                  />
-                </label>
-              </>
+              <PaymentFields
+                students={students}
+                initialStudentId={dialog.student?.id ?? ""}
+                today={today}
+              />
             )}
             {dialog.kind === "discount" && (
               <>
@@ -483,6 +472,7 @@ export function FeesClient({
                 <p className="text-sm text-slate-600">
                   This adds an entry of {formatPaise(-dialog.payment.fullAmountPaise)} for{" "}
                   {dialog.payment.studentName}, dated today. Both entries stay in the records.
+                  Months ahead that are no longer paid are taken off.
                 </p>
                 <label className={labelClass}>
                   Reason

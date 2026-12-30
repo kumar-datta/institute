@@ -29,12 +29,12 @@ async function remind(students: StudentFees[], month: string): Promise<number> {
 
 /** Reminds every active student who owes money and has no reminder this month. */
 export async function sendMonthlyReminders(now = new Date()): Promise<number> {
-  return remind(await allStudentFees(), monthKey(now));
+  return remind(await allStudentFees(now), monthKey(now));
 }
 
 /** This month's reminder for one student, or null once nothing is due. */
 export async function reminderFor(studentId: string, now = new Date()) {
-  const fees = await studentFees(studentId);
+  const fees = await studentFees(studentId, undefined, now);
   if (!fees || fees.duePaise === 0) return null;
   const month = monthKey(now);
   await remind([fees], month);

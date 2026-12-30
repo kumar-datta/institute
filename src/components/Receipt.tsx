@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
-import { METHOD_LABEL, ONLINE_METHODS, studentFees } from "@/lib/fees";
+import { METHOD_LABEL, monthsOf, ONLINE_METHODS, studentFees } from "@/lib/fees";
 import { formatPaise } from "@/lib/money";
 import { formatDate } from "@/lib/time";
+import { monthName } from "@/lib/tuition-math";
 
 /** Pass studentId to show the receipt only if it belongs to that student. */
 export function findReceipt(id: string, studentId?: string) {
@@ -48,6 +49,10 @@ export async function Receipt({
         ? paidFor[0][0]
         : paidFor.map(([what, paise]) => `${what} ${formatPaise(paise)}`).join(", "),
     ],
+    ...monthsOf(payment).map((m): [string, string] => [
+      `Tuition for ${monthName(m.month)}`,
+      formatPaise(m.paise),
+    ]),
     ["Paid by", METHOD_LABEL[payment.method]],
     ...(online && !payment.reverses
       ? []
@@ -89,6 +94,7 @@ export async function Receipt({
       </div>
       <p className="mt-3 text-right text-sm text-slate-600">
         Balance today: {formatPaise(fees?.duePaise ?? 0)}
+        {fees && fees.creditPaise > 0 && `. Paid in advance: ${formatPaise(fees.creditPaise)}`}
       </p>
       {!online && <p className="mt-12 text-right text-sm text-slate-600">Signature</p>}
     </article>

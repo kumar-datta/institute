@@ -2,11 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { AdvanceOption } from "@/lib/tuition-math";
+import { AdvanceChoice } from "./AdvanceChoice";
 import { FormError, inputClass, labelClass, primaryButton, sendJson } from "./ui/Modal";
 
-export function PayOnline({ duePaise }: { duePaise: number }) {
+export function PayOnline({
+  duePaise,
+  advance,
+}: {
+  duePaise: number;
+  advance: AdvanceOption[];
+}) {
   const router = useRouter();
   const [amount, setAmount] = useState(String(duePaise / 100));
+  const [through, setThrough] = useState("");
+  const chosen = advance.find((o) => o.through === through);
   // The same ID goes with a repeat press, so only one payment starts.
   const [requestId, setRequestId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,29 +29,46 @@ export function PayOnline({ duePaise }: { duePaise: number }) {
     setBusy(true);
     setError(null);
     const result = await sendJson<{ url: string }>("/api/student/payments", "POST", {
-      amount,
+      amount: chosen ? chosen.totalPaise / 100 : amount,
+      through,
       requestId: id,
     });
     if (result.error === null) return router.push(result.data.url);
     setBusy(false);
     setError(result.error);
+    // The amounts may have changed since the page was opened.
+    setRequestId(null);
+    router.refresh();
   }
 
   return (
     <form onSubmit={pay} className="flex flex-wrap items-end gap-3">
-      <label className={labelClass}>
-        Amount to pay (₹)
-        <input
-          value={amount}
-          onChange={(e) => {
-            setAmount(e.target.value);
+      {advance.length > 0 && (
+        <AdvanceChoice
+          options={advance}
+          duePaise={duePaise}
+          through={through}
+          onChange={(next) => {
+            setThrough(next);
             setRequestId(null);
           }}
-          required
-          inputMode="decimal"
-          className={`${inputClass} w-40`}
         />
-      </label>
+      )}
+      {!chosen && duePaise > 0 && (
+        <label className={labelClass}>
+          Amount to pay (₹)
+          <input
+            value={amount}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              setRequestId(null);
+            }}
+            required
+            inputMode="decimal"
+            className={`${inputClass} w-40`}
+          />
+        </label>
+      )}
       <button type="submit" disabled={busy} className={primaryButton}>
         {busy ? "Opening..." : "Pay online"}
       </button>

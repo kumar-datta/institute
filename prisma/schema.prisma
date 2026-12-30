@@ -98,8 +98,9 @@ model StudentProfile {
   rollNumber      String?
   guardianName    String?
   guardianPhone   String?
-  // The student's or guardian's address, for fee reminders.
+  // The parent's address, for fee reminders and later for results.
   email           String?
+  // Not used any more. Every student can open both boards.
   board           Board           @default(STATE)
   mentorId        String?
   mentor          TeacherProfile? @relation(fields: [mentorId], references: [id], onDelete: SetNull)
@@ -456,6 +457,8 @@ model Payment {
   amountPaise  Int
   // The part of the amount that pays tuition charges. The rest pays the yearly fee.
   tuitionPaise Int           @default(0)
+  // The tuition months it paid when it was recorded, as [{"month","paise"}].
+  tuitionMonths String?
   method       PaymentMethod
   paidOn       DateTime
   note         String?
@@ -484,6 +487,8 @@ model OnlinePayment {
   studentId   String
   student     User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
   amountPaise Int
+  // Set when tuition is paid ahead: the last month that is paid, "2027-03".
+  paidThrough String?
   gateway     String
   status      OnlineStatus @default(PENDING)
   requestId   String       @unique

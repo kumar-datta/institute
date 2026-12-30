@@ -42,6 +42,13 @@ export function explainAmount(feePaise: number, days: number): string {
     : `${formatPaise(feePaise)} x ${days} / ${DAYS_IN_FEE_MONTH} = ${amount}`;
 }
 
+/** One month's tuition charge at the given monthly fee. */
+export function chargeFor(month: string, joinedDay: string, feePaise: number) {
+  const days =
+    month === joinedDay.slice(0, 7) ? daysCharged(Number(joinedDay.slice(8))) : DAYS_IN_FEE_MONTH;
+  return { month, feePaise, days, amountPaise: amountForDays(feePaise, days) };
+}
+
 /** "2026-12" plus one is "2027-01". */
 export function addMonths(month: string, count: number): string {
   const [year, m] = month.split("-").map(Number);
@@ -77,4 +84,87 @@ export function firstChargeMonth(joinedDay: string, currentMonth: string): strin
   const joined = joinedDay.slice(0, 7);
   const earliest = schoolYearStart(currentMonth);
   return joined > earliest ? joined : earliest;
+}
+
+export const MAX_MONTHS_AHEAD = 4;
+
+export interface MonthAmount {
+  month: string;
+  paise: number;
+}
+
+type Charge = { month: string; amountPaise: number };
+
+/** What is left to pay for each month when money pays the oldest month first. */
+export function unpaidParts(charges: Charge[], paidPaise: number): MonthAmount[] {
+  let left = paidPaise;
+  const unpaid: MonthAmount[] = [];
+  for (const c of [...charges].sort((a, b) => a.month.localeCompare(b.month))) {
+    const covered = Math.min(Math.max(left, 0), c.amountPaise);
+    left -= covered;
+    if (c.amountPaise > covered) unpaid.push({ month: c.month, paise: c.amountPaise - covered });
+  }
+  return unpaid;
+}
+
+/** The first months of the list that the money pays, the last one maybe in part. */
+export function monthsPaidBy(unpaid: MonthAmount[], paise: number): MonthAmount[] {
+  let left = paise;
+  return unpaid.flatMap(({ month, paise: owed }) => {
+    const part = Math.min(left, owed);
+    left -= part;
+    return part > 0 ? [{ month, paise: part }] : [];
+  });
+}
+
+export const sumPaise = (months: MonthAmount[]) => months.reduce((sum, m) => sum + m.paise, 0);
+
+export interface AdvanceOption {
+  monthsAhead: number;
+  /** The last month that would be paid. */
+  through: string;
+  /** What is due now and the months ahead, less anything already paid. */
+  months: MonthAmount[];
+  totalPaise: number;
+}
+
+/**
+ * The ways a tuition student can pay ahead, up to four months after this one,
+ * or from the joining month when that is later. Months already charged keep
+ * their fee, and the others use today's.
+ */
+export function advanceOptions(input: {
+  charges: Charge[];
+  paidPaise: number;
+  tuitionFrom: string;
+  joinedDay: string;
+  feePaise: number;
+  current: string;
+}): AdvanceOption[] {
+  const { charges, tuitionFrom, current } = input;
+  const base = tuitionFrom > current ? addMonths(tuitionFrom, -1) : current;
+  const have = new Set(charges.map((c) => c.month));
+  const sumTo = (through: string) => {
+    const added = monthRange(addMonths(base, 1), through)
+      .filter((month) => !have.has(month))
+      .map((month) => chargeFor(month, input.joinedDay, input.feePaise));
+    return unpaidParts([...charges.filter((c) => c.month <= through), ...added], input.paidPaise);
+  };
+  const options: AdvanceOption[] = [];
+  let before = sumPaise(sumTo(base));
+  for (let n = 1; n <= MAX_MONTHS_AHEAD; n++) {
+    const through = addMonths(base, n);
+    const months = sumTo(through);
+    const totalPaise = sumPaise(months);
+    // A month that is already paid adds nothing to choose.
+    if (totalPaise > before) options.push({ monthsAhead: n, through, months, totalPaise });
+    before = totalPaise;
+  }
+  return options;
+}
+
+/** "3 months ahead, up to March 2027" */
+export function aheadLabel(option: { monthsAhead: number; through: string }): string {
+  const n = option.monthsAhead;
+  return `${n} month${n === 1 ? "" : "s"} ahead, up to ${monthName(option.through)}`;
 }

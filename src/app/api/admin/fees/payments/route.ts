@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
 
   const studentId = text(body.studentId);
   const amountPaise = parseRupees(body.amount);
+  const through = text(body.through, 7) || null;
   const method = parseOfflineMethod(body.method);
   const requestId = text(body.requestId, 100);
   if (!studentId) return fail("Choose a student.");
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest) {
   const result = await recordPayment({
     studentId,
     amountPaise,
+    through,
     day: text(body.date),
     method,
     note: text(body.note, 300) || null,
@@ -35,7 +37,7 @@ export async function POST(req: NextRequest) {
     action: "RECORD_PAYMENT",
     actorId: auth.user.id,
     targetId: studentId,
-    metadata: { paymentId: result.id, amountPaise, method },
+    metadata: { paymentId: result.id, amountPaise, method, ...(through ? { paidThrough: through } : {}) },
   });
   return NextResponse.json(result);
 }
