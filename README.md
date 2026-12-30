@@ -124,3 +124,10 @@ The database keeps a kind (`source`) and a place (`location`) for each book, so 
 ## Checks
 
 `npx tsc --noEmit`, `npm run lint` and `npm run build`. Stop the development site before building in the same folder.
+
+## How the site looks
+
+- Colours, type sizes, corners and print settings: `src/app/globals.css`.
+- Fonts: `src/app/fonts`. They are stored in the project, so the site does not need the internet for them.
+- Shared pieces: `src/components/ui` (buttons, boxes, labels, dialogs) and `src/components/site` (school name, header, menu, footer).
+- Words on the home page: the `SiteContent` table. `npx prisma studio` opens it. The first version is in `prisma/seed.ts`.

@@ -339,8 +339,8 @@ async function main() {
       },
       {
         date: "Dec 2026",
-        title: "Student & Teacher Portal Phase 1 Live",
-        summary: "Use your issued Employee ID or Student ID at the top-right portal buttons to sign in.",
+        title: "Student and Teacher Portals Are Open",
+        summary: "Use your issued Employee ID or Student ID with the login links at the top of this page.",
       },
     ],
     contact: {

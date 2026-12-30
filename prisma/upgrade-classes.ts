@@ -19,6 +19,11 @@ const NEW_WORDING: [string, string][] = [
   ["Current Academic Programs (Classes 1 – 7)", "Academic Programs (Classes 1 – 10)"],
   ["(Classes 8 – 10): Integrated Science", "(Classes 8 – 10): Physical Science, Biology"],
   ["(Classes 1–7)", "(Classes 1–10)"],
+  ["Student & Teacher Portal Phase 1 Live", "Student and Teacher Portals Are Open"],
+  [
+    "at the top-right portal buttons to sign in.",
+    "with the login links at the top of this page.",
+  ],
   ["top regional Class 8–12 institutions", "top regional senior secondary institutions"],
 ];
 
