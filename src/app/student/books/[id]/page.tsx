@@ -25,7 +25,10 @@ export default async function StudentBookPage({
     <div className="space-y-4">
       <PageHeader
         title={book.title}
-        back={{ href: `/student/subjects/${book.subjectId}`, label: "Back to lessons" }}
+        back={{
+          href: `/student/subjects/${book.subjectId}?board=${book.board.toLowerCase()}`,
+          label: "Back to lessons",
+        }}
       >
         {view.kind === "embed" && (
           <a

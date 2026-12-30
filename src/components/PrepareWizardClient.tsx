@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { BOARD_LABEL, BOARDS } from "@/lib/boards";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   Clock,
 } from "lucide-react";
 
+type Board = "CBSE" | "STATE";
 type Category = "MCQ" | "MATCH" | "DESCRIPTIVE";
 
 interface SubjectOption {
@@ -28,26 +30,31 @@ interface LessonOption {
 }
 
 export function PrepareWizardClient({
-  subjects,
+  subjects: subjectsOf,
   gradeName,
+  initialBoard,
   initialSubjectId,
   initialLessonId,
   testsLeft,
 }: {
-  subjects: SubjectOption[];
+  subjects: Record<Board, SubjectOption[]>;
   gradeName: string;
+  initialBoard: Board;
   initialSubjectId: string;
   initialLessonId: string;
   testsLeft: number;
 }) {
   const router = useRouter();
   const [category, setCategory] = useState<Category>("MCQ");
+  const [board, setBoard] = useState<Board>(initialBoard);
+  const subjects = subjectsOf[board];
   const [subjectId, setSubjectId] = useState(initialSubjectId);
-  // Lessons are kept with the subject they belong to, so a slow reply for an
+  // Lessons are kept with the board and subject they belong to, so a slow reply for an
   // earlier choice is never shown for the current one.
-  const [loaded, setLoaded] = useState<{ subjectId: string; lessons: LessonOption[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; lessons: LessonOption[] } | null>(null);
   const [lessonId, setLessonId] = useState(initialLessonId);
-  const loadingLessons = loaded?.subjectId !== subjectId;
+  const lessonsKey = `board=${board}&subjectId=${encodeURIComponent(subjectId)}`;
+  const loadingLessons = loaded?.key !== lessonsKey;
   const lessons = loaded && !loadingLessons ? loaded.lessons : [];
   const [topicMode, setTopicMode] = useState<"ALL" | "SPECIFIC">("ALL");
   const [specificTopic, setSpecificTopic] = useState("");
@@ -60,16 +67,16 @@ export function PrepareWizardClient({
     if (!subjectId) return;
     let current = true;
     const show = (list: LessonOption[]) => {
-      if (current) setLoaded({ subjectId, lessons: list });
+      if (current) setLoaded({ key: lessonsKey, lessons: list });
     };
-    fetch(`/api/student/lessons?subjectId=${encodeURIComponent(subjectId)}`)
+    fetch(`/api/student/lessons?${lessonsKey}`)
       .then((r) => r.json())
       .then((data) => show(data.lessons ?? []))
       .catch(() => show([]));
     return () => {
       current = false;
     };
-  }, [subjectId]);
+  }, [subjectId, lessonsKey]);
 
   // Written answers take longer to write and to mark, so those tests are shorter.
   const maxCount = category === "DESCRIPTIVE" ? 10 : 30;
@@ -77,6 +84,15 @@ export function PrepareWizardClient({
     Math.max(customCount.trim() !== "" ? Number(customCount) || 5 : questionCount, 1),
     maxCount
   );
+
+  function chooseBoard(next: Board) {
+    if (next === board) return;
+    setBoard(next);
+    if (!subjectsOf[next].some((s) => s.id === subjectId)) {
+      setSubjectId(subjectsOf[next][0]?.id ?? "");
+    }
+    setLessonId("ALL");
+  }
 
   async function handleStart() {
     setError(null);
@@ -96,6 +112,7 @@ export function PrepareWizardClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           category,
+          board,
           subjectId,
           lessonId,
           topicFilter: topicMode === "SPECIFIC" ? specificTopic.trim() : null,
@@ -217,8 +234,25 @@ export function PrepareWizardClient({
       {/* Step 2: Subject & Lesson */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <h2 className="text-base font-bold text-slate-900">
-          Step 2: Subject and lesson
+          Step 2: Board, subject and lesson
         </h2>
+        <div role="group" aria-label="Board" className="mt-4 flex flex-wrap gap-3">
+          {BOARDS.map((b) => (
+            <button
+              key={b}
+              type="button"
+              aria-pressed={board === b}
+              onClick={() => chooseBoard(b)}
+              className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+                board === b
+                  ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                  : "border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {BOARD_LABEL[b]}
+            </button>
+          ))}
+        </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className="block text-xs font-semibold text-slate-700">

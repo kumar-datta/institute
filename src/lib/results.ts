@@ -11,7 +11,6 @@ export interface StudentSummary {
   gradeName: string;
   gradeLevel: number;
   sectionName: string;
-  board: "CBSE" | "STATE";
   tests: number;
   average: number | null;
 }
@@ -29,7 +28,7 @@ export async function studentSummaries(viewer: Viewer): Promise<StudentSummary[]
         id: true,
         name: true,
         loginId: true,
-        studentProfile: { select: { board: true, grade: true, section: true } },
+        studentProfile: { select: { grade: true, section: true } },
       },
       orderBy: { name: "asc" },
     }),
@@ -54,7 +53,6 @@ export async function studentSummaries(viewer: Viewer): Promise<StudentSummary[]
         gradeName: sp.grade.name,
         gradeLevel: sp.grade.level,
         sectionName: sp.section.name,
-        board: sp.board,
         tests: score?._count._all ?? 0,
         average: score?._avg.percentage == null ? null : Math.round(score._avg.percentage),
       };
@@ -75,7 +73,6 @@ export async function studentProgress(viewer: Viewer, studentId: string) {
       loginId: true,
       studentProfile: {
         select: {
-          board: true,
           grade: true,
           section: true,
           mentor: { select: { user: { select: { name: true } } } },

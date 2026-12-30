@@ -8,7 +8,6 @@ import {
 } from "@/lib/auth";
 import { generateStudentId, normalizeLoginId } from "@/lib/id-generator";
 import { logAudit } from "@/lib/audit";
-import { parseBoard } from "@/lib/boards";
 import { isActiveMentor } from "@/lib/mentors";
 import { parseEmail } from "@/lib/contact";
 import { readCourseDetails } from "@/lib/course-form";
@@ -85,7 +84,6 @@ export async function GET(req: NextRequest) {
       guardianName: s.studentProfile?.guardianName ?? "",
       guardianPhone: s.studentProfile?.guardianPhone ?? "",
       email: s.studentProfile?.email ?? "",
-      board: s.studentProfile?.board ?? "STATE",
       mentorId: s.studentProfile?.mentorId ?? "",
       courseType: s.studentProfile?.courseType ?? "FULL_TIME",
       joinedOn: s.studentProfile?.joinedOn ? dayKey(s.studentProfile.joinedOn) : "",
@@ -110,7 +108,6 @@ export async function POST(req: NextRequest) {
     guardianName?: string;
     guardianPhone?: string;
     email?: string;
-    board?: string;
     mentorId?: string;
     courseType?: string;
     joinedOn?: string;
@@ -128,11 +125,6 @@ export async function POST(req: NextRequest) {
       { error: "Full name, class, and section are required." },
       { status: 400 }
     );
-  }
-
-  const board = parseBoard(body.board ?? "STATE");
-  if (!board) {
-    return NextResponse.json({ error: "Choose CBSE or State Board." }, { status: 400 });
   }
 
   const email = parseEmail(body.email);
@@ -205,7 +197,6 @@ export async function POST(req: NextRequest) {
           guardianName: body.guardianName?.trim() || null,
           guardianPhone: body.guardianPhone?.trim() || null,
           email,
-          board,
           mentorId,
           courseType,
           joinedOn: parseDay(joined!),

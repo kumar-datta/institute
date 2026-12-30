@@ -4,12 +4,19 @@ import { prisma } from "@/lib/db";
 import { requireApiRole, revokeUserSessions } from "@/lib/auth";
 import { normalizeLoginId } from "@/lib/id-generator";
 import { logAudit } from "@/lib/audit";
-import { parseBoard } from "@/lib/boards";
 import { isActiveMentor } from "@/lib/mentors";
 import { parseEmail } from "@/lib/contact";
 import { readCourseDetails } from "@/lib/course-form";
 import { dayKey, monthKey, parseDay } from "@/lib/time";
-import { addMissingCharges, ensureCharges, planCourseChange, takeTurn } from "@/lib/tuition";
+import {
+  addMissingCharges,
+  advanceCredit,
+  dropMonthsAhead,
+  ensureCharges,
+  planCourseChange,
+  takeTurn,
+} from "@/lib/tuition";
+import { formatPaise } from "@/lib/money";
 
 export async function PATCH(
   req: NextRequest,
@@ -39,7 +46,6 @@ export async function PATCH(
     guardianName?: string;
     guardianPhone?: string;
     email?: string;
-    board?: string;
     mentorId?: string;
     courseType?: string;
     joinedOn?: string;
@@ -60,15 +66,38 @@ export async function PATCH(
     await ensureCharges({ studentId: id });
     const { tuitionFrom } = existing.studentProfile;
     const month = monthKey(new Date());
-    await prisma.user.update({
-      where: { id },
-      data: {
-        status: body.status,
-        ...(body.status === UserStatus.ACTIVE && tuitionFrom && tuitionFrom < month
-          ? { studentProfile: { update: { tuitionFrom: month } } }
-          : {}),
-      },
+    const status = body.status;
+    const toConfirm = await prisma.$transaction(async (tx) => {
+      await takeTurn(tx);
+      if (status === UserStatus.INACTIVE) {
+        const credit = await advanceCredit(tx, id);
+        const lines =
+          credit > 0
+            ? [
+                `${formatPaise(credit)} of tuition is paid in advance. It stays as advance credit and is used if the student returns.`,
+                "The credit is listed on the Fees page. To give the money back, reverse the payment there.",
+              ]
+            : [];
+        if (lines.length > 0 && body.confirmed?.join("\n") !== lines.join("\n")) return lines;
+        await dropMonthsAhead(tx, id);
+      }
+      await tx.user.update({
+        where: { id },
+        data: {
+          status,
+          ...(status === UserStatus.ACTIVE && tuitionFrom && tuitionFrom < month
+            ? { studentProfile: { update: { tuitionFrom: month } } }
+            : {}),
+        },
+      });
+      return null;
     });
+    if (toConfirm) {
+      return NextResponse.json(
+        { error: "This student has paid in advance. Check and confirm.", confirm: toConfirm },
+        { status: 409 }
+      );
+    }
 
     if (body.status === UserStatus.INACTIVE) {
       await revokeUserSessions(id);
@@ -96,11 +125,6 @@ export async function PATCH(
       { error: "Full name, class, and section are required." },
       { status: 400 }
     );
-  }
-
-  const board = parseBoard(body.board ?? existing.studentProfile.board);
-  if (!board) {
-    return NextResponse.json({ error: "Choose CBSE or State Board." }, { status: 400 });
   }
 
   const email = parseEmail(body.email);
@@ -177,7 +201,6 @@ export async function PATCH(
         guardianName: body.guardianName?.trim() || null,
         guardianPhone: body.guardianPhone?.trim() || null,
         ...(body.email === undefined ? {} : { email }),
-        board,
         mentorId,
         courseType,
         joinedOn: joined ? parseDay(joined) : null,

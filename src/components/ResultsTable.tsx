@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { StudentSummary } from "@/lib/results";
-import { BOARD_LABEL } from "@/lib/boards";
 
 export function ResultsTable({
   students,
@@ -53,7 +52,6 @@ export function ResultsTable({
             <tr>
               <th className="px-4 py-3 font-semibold">Student</th>
               <th className="px-4 py-3 font-semibold">Class</th>
-              <th className="px-4 py-3 font-semibold">Board</th>
               <th className="px-4 py-3 text-right font-semibold">Tests</th>
               <th className="px-4 py-3 text-right font-semibold">Average</th>
             </tr>
@@ -61,7 +59,7 @@ export function ResultsTable({
           <tbody className="divide-y divide-slate-100 tabular-nums">
             {shown.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
                   No students to show.
                 </td>
               </tr>
@@ -80,7 +78,6 @@ export function ResultsTable({
                 <td className="whitespace-nowrap px-4 py-3">
                   {s.gradeName} {s.sectionName}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">{BOARD_LABEL[s.board]}</td>
                 <td className="px-4 py-3 text-right">{s.tests}</td>
                 <td className="px-4 py-3 text-right font-semibold text-slate-900">
                   {s.average === null ? "—" : `${s.average}%`}

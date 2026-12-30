@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Search,
   UserPlus,
@@ -10,7 +11,6 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { BOARD_LABEL, BOARDS } from "@/lib/boards";
 import type { ClassFee } from "@/lib/class-fees";
 import type { Course } from "@/lib/tuition-math";
 import { CourseFields, CourseForm } from "./CourseFields";
@@ -36,7 +36,6 @@ export interface StudentRow {
   guardianName: string;
   guardianPhone: string;
   email: string;
-  board: "CBSE" | "STATE";
   mentorId: string;
   courseType: Course;
   joinedOn: string;
@@ -79,7 +78,6 @@ export function AdminStudentsClient({
   const [guardianName, setGuardianName] = useState("");
   const [guardianPhone, setGuardianPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [board, setBoard] = useState<"CBSE" | "STATE">("STATE");
   const [mentorId, setMentorId] = useState("");
   const [course, setCourse] = useState<CourseForm>({
     courseType: "FULL_TIME",
@@ -92,6 +90,9 @@ export function AdminStudentsClient({
   const [saving, setSaving] = useState(false);
 
   const [confirmTarget, setConfirmTarget] = useState<StudentRow | null>(null);
+  // What the admin should know before deactivating, such as money paid in advance.
+  const [statusNotes, setStatusNotes] = useState<string[] | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [tempCreds, setTempCreds] = useState<{
     title: string;
     name: string;
@@ -118,7 +119,6 @@ export function AdminStudentsClient({
     setGuardianName("");
     setGuardianPhone("");
     setEmail("");
-    setBoard("STATE");
     setMentorId("");
     setCourse({ courseType: "FULL_TIME", joinedOn: today, monthlyFee: "" });
     setToConfirm(null);
@@ -137,7 +137,6 @@ export function AdminStudentsClient({
     setGuardianName(student.guardianName);
     setGuardianPhone(student.guardianPhone);
     setEmail(student.email);
-    setBoard(student.board);
     setMentorId(student.mentorId);
     setCourse({
       courseType: student.courseType,
@@ -168,7 +167,6 @@ export function AdminStudentsClient({
             guardianName,
             guardianPhone,
             email,
-            board,
             mentorId,
             ...course,
             confirmed: toConfirm ?? undefined,
@@ -197,7 +195,6 @@ export function AdminStudentsClient({
             guardianName,
             guardianPhone,
             email,
-            board,
             mentorId,
             ...course,
           }),
@@ -243,12 +240,16 @@ export function AdminStudentsClient({
     const res = await fetch(`/api/admin/students/${student.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: nextStatus }),
+      body: JSON.stringify({ status: nextStatus, confirmed: statusNotes ?? undefined }),
     });
     if (res.ok) {
       setConfirmTarget(null);
       await refreshStudents();
+      return;
     }
+    const data = await res.json().catch(() => ({}));
+    if (data.confirm) setStatusNotes(data.confirm);
+    else setStatusError(data.error || "Something went wrong. Please try again.");
   }
 
   const filteredStudents = students.filter((s) => {
@@ -359,7 +360,6 @@ export function AdminStudentsClient({
               <th className="px-4 py-3">Class</th>
               <th className="px-4 py-3">Section</th>
               <th className="px-4 py-3">Course</th>
-              <th className="px-4 py-3">Board</th>
               <th className="px-4 py-3">Roll No.</th>
               <th className="px-4 py-3">Guardian Contact</th>
               <th className="px-4 py-3">Status</th>
@@ -370,7 +370,7 @@ export function AdminStudentsClient({
             {filteredStudents.length === 0 ? (
               <tr>
                 <td
-                  colSpan={11}
+                  colSpan={10}
                   className="px-4 py-8 text-center text-sm text-slate-500"
                 >
                   No students found matching your criteria.
@@ -392,9 +392,6 @@ export function AdminStudentsClient({
                   <td className="px-4 py-3 text-slate-700">{s.sectionName}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                     {s.courseType === "TUITION" ? "Tuition" : "Full-time"}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                    {BOARD_LABEL[s.board]}
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {s.rollNumber || "—"}
@@ -445,7 +442,11 @@ export function AdminStudentsClient({
                       {s.status === "ACTIVE" ? (
                         <button
                           type="button"
-                          onClick={() => setConfirmTarget(s)}
+                          onClick={() => {
+                            setStatusNotes(null);
+                            setStatusError(null);
+                            setConfirmTarget(s);
+                          }}
                           title="Deactivate student"
                           className="rounded-lg border border-slate-200 p-1.5 text-red-600 hover:bg-red-50"
                         >
@@ -578,27 +579,7 @@ export function AdminStudentsClient({
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label
-                    htmlFor="student-board"
-                    className="block text-xs font-semibold text-slate-700"
-                  >
-                    Board *
-                  </label>
-                  <select
-                    id="student-board"
-                    value={board}
-                    onChange={(e) => setBoard(e.target.value as "CBSE" | "STATE")}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    {BOARDS.map((b) => (
-                      <option key={b} value={b}>
-                        {BOARD_LABEL[b]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
+                <div className="sm:col-span-2">
                   <label
                     htmlFor="student-mentor"
                     className="block text-xs font-semibold text-slate-700"
@@ -611,13 +592,24 @@ export function AdminStudentsClient({
                     onChange={(e) => setMentorId(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
-                    <option value="">No mentor</option>
+                    <option value="">
+                      {mentors.length === 0 ? "No mentors yet" : "No mentor"}
+                    </option>
                     {mentors.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
                       </option>
                     ))}
                   </select>
+                  {mentors.length === 0 && (
+                    <p className="mt-1 text-xs text-slate-600">
+                      No mentors yet, add one under{" "}
+                      <Link href="/admin/teachers" className="font-semibold text-indigo-700 underline">
+                        Teachers
+                      </Link>
+                      .
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
@@ -646,16 +638,20 @@ export function AdminStudentsClient({
                     htmlFor="student-email"
                     className="block text-xs font-semibold text-slate-700"
                   >
-                    Student or Guardian Email
+                    Parent&apos;s Email (recommended)
                   </label>
                   <input
                     id="student-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Optional, for fee reminders"
+                    aria-describedby="student-email-help"
+                    placeholder="parent@example.com"
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
+                  <p id="student-email-help" className="mt-1 text-xs text-slate-600">
+                    Fee reminders go here. Results will use it too, once they are sent by email.
+                  </p>
                 </div>
               </div>
 
@@ -725,6 +721,21 @@ export function AdminStudentsClient({
               later months. Their record and audit
               history will remain preserved.
             </p>
+            {statusNotes && (
+              <ul
+                role="alert"
+                className="mt-3 list-disc space-y-1 rounded-xl border border-amber-300 bg-amber-50 py-3 pl-8 pr-4 text-sm text-amber-950"
+              >
+                {statusNotes.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+            {statusError && (
+              <p role="alert" className="mt-3 text-sm text-red-700">
+                {statusError}
+              </p>
+            )}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
@@ -738,7 +749,7 @@ export function AdminStudentsClient({
                 onClick={() => handleToggleStatus(confirmTarget, "INACTIVE")}
                 className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
               >
-                Deactivate
+                {statusNotes ? "Deactivate anyway" : "Deactivate"}
               </button>
             </div>
           </div>

@@ -1,19 +1,20 @@
+import type { Board } from "@prisma/client";
 import type { getCurrentUser } from "./auth";
-import { sortSubjects } from "./boards";
+import { BOARDS, sortSubjects } from "./boards";
 
 type SignedInUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
-/** The subjects for the student's own class and board. */
-export function studentSubjects(user: SignedInUser) {
+/** The subjects of the student's own class on one board. Both boards are open to everyone. */
+export function studentSubjects(user: SignedInUser, board: Board) {
   const sp = user.studentProfile;
   if (!sp) return [];
   return sortSubjects(
-    sp.grade.subjects.filter((gs) => gs.board === sp.board).map((gs) => gs.subject)
+    sp.grade.subjects.filter((gs) => gs.board === board).map((gs) => gs.subject)
   );
 }
 
-/** The only books and lessons a student may open: own class, own board. */
-export function studentContentWhere(user: SignedInUser) {
+/** The only books and lessons a student may open: those of their own class. */
+export function studentContentWhere(user: SignedInUser, board?: Board) {
   const sp = user.studentProfile;
-  return sp ? { gradeId: sp.gradeId, board: sp.board } : null;
+  return sp ? { gradeId: sp.gradeId, board: board ?? { in: BOARDS } } : null;
 }

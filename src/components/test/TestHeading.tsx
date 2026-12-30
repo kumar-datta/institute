@@ -1,4 +1,7 @@
+import { BOARD_LABEL } from "@/lib/boards";
+
 export interface Heading {
+  board: "CBSE" | "STATE";
   subject: string;
   category: "MCQ" | "MATCH" | "DESCRIPTIVE";
   lessonLabel: string;
@@ -20,7 +23,7 @@ export function TestHeading({ heading }: { heading: Heading }) {
         {heading.subject}: {CATEGORY_LABEL[heading.category]}
       </h1>
       <p className="text-xs text-slate-500">
-        {heading.lessonLabel}
+        {BOARD_LABEL[heading.board]} · {heading.lessonLabel}
         {heading.topicFilter ? ` · Topic: ${heading.topicFilter}` : ""}
       </p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">

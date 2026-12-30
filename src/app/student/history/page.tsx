@@ -5,6 +5,7 @@ import { ScoreTrend } from "@/components/ui/Charts";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { closeExpiredTests } from "@/lib/assessments";
 import { requireRole } from "@/lib/auth";
+import { BOARD_LABEL } from "@/lib/boards";
 import { prisma } from "@/lib/db";
 import { formatDate, formatDateTime } from "@/lib/time";
 
@@ -58,6 +59,7 @@ export default async function StudentHistoryPage() {
           <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500">
             <tr>
               <th className="px-4 py-3">Date</th>
+              <th className="px-4 py-3">Board</th>
               <th className="px-4 py-3">Subject</th>
               <th className="px-4 py-3">Lesson</th>
               <th className="px-4 py-3">Type</th>
@@ -70,7 +72,7 @@ export default async function StudentHistoryPage() {
           <tbody className="divide-y divide-slate-100">
             {tests.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                   You have not taken a test yet.
                 </td>
               </tr>
@@ -80,6 +82,7 @@ export default async function StudentHistoryPage() {
                 <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
                   {formatDateTime(t.submittedAt ?? t.createdAt)}
                 </td>
+                <td className="whitespace-nowrap px-4 py-3 text-slate-600">{BOARD_LABEL[t.board]}</td>
                 <td className="px-4 py-3 font-semibold text-slate-900">{t.subject.name}</td>
                 <td className="px-4 py-3 text-slate-600">
                   {t.lessonLabel}

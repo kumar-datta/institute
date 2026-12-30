@@ -6,7 +6,6 @@ import {
   ClipboardList,
   IndianRupee,
   KeyRound,
-  Lock,
   Megaphone,
   User,
 } from "lucide-react";
@@ -115,7 +114,7 @@ export default async function StudentDashboardPage() {
           </Link>
         </div>
 
-        <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-5 text-sm">
+        <div className="mt-5 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-4 text-sm">
           <div>
             <span className="text-xs text-slate-500">Class</span>
             <div className="font-semibold text-slate-900">
@@ -126,12 +125,6 @@ export default async function StudentDashboardPage() {
             <span className="text-xs text-slate-500">Section</span>
             <div className="font-semibold text-slate-900">
               {sp?.section.name ?? "—"}
-            </div>
-          </div>
-          <div>
-            <span className="text-xs text-slate-500">Board</span>
-            <div className="font-semibold text-slate-900">
-              {sp ? BOARD_LABEL[sp.board] : "—"}
             </div>
           </div>
           <div>
@@ -153,42 +146,21 @@ export default async function StudentDashboardPage() {
       <div>
         <h2 className="text-base font-bold text-slate-900">Textbooks and lessons</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {BOARDS.map((board) => {
-            const own = sp?.board === board;
-            const inner = (
-              <>
-                <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                    own ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-400"
-                  }`}
-                >
-                  {own ? <BookOpen className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
-                </div>
-                <h3 className="mt-4 text-lg font-bold text-slate-900">{BOARD_LABEL[board]}</h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  {own
-                    ? `Open your ${sp?.grade.name} subjects, books and lessons.`
-                    : `For ${BOARD_LABEL[board]} students.`}
-                </p>
-              </>
-            );
-            return own ? (
-              <Link
-                key={board}
-                href={`/student/board/${board.toLowerCase()}`}
-                className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-xs transition hover:border-indigo-400"
-              >
-                {inner}
-              </Link>
-            ) : (
-              <div
-                key={board}
-                className="rounded-2xl border border-slate-200 bg-slate-50 p-6"
-              >
-                {inner}
+          {BOARDS.map((board) => (
+            <Link
+              key={board}
+              href={`/student/board/${board.toLowerCase()}`}
+              className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-xs transition hover:border-indigo-400"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                <BookOpen className="h-5 w-5" />
               </div>
-            );
-          })}
+              <h3 className="mt-4 text-lg font-bold text-slate-900">{BOARD_LABEL[board]}</h3>
+              <p className="mt-1 text-sm text-slate-500">
+                Open the {sp?.grade.name} subjects, books and lessons.
+              </p>
+            </Link>
+          ))}
         </div>
       </div>
 

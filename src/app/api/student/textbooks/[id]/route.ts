@@ -6,7 +6,6 @@ import { Role } from "@prisma/client";
 import { fail } from "@/lib/api";
 import { requireApiRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { studentContentWhere } from "@/lib/student-content";
 import { resolveLocalTextbook } from "@/lib/textbook-source";
 
 /** Sends a textbook PDF that is stored on this server. */
@@ -22,9 +21,8 @@ export async function GET(
   if (!book || book.source !== "LOCAL") return fail("Textbook not found.", 404);
 
   if (auth.user.role === Role.STUDENT) {
-    const own = studentContentWhere(auth.user);
-    if (!own || own.gradeId !== book.gradeId || own.board !== book.board) {
-      return fail("This textbook is not for your class and board.", 403);
+    if (auth.user.studentProfile?.gradeId !== book.gradeId) {
+      return fail("This textbook is not for your class.", 403);
     }
   }
 

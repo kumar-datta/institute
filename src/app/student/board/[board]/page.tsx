@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Role } from "@prisma/client";
-import { BookOpen, Lock } from "lucide-react";
+import { BookOpen, ClipboardList } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { requireRole } from "@/lib/auth";
 import { BOARD_LABEL, parseBoard } from "@/lib/boards";
@@ -18,25 +18,11 @@ export default async function StudentBoardPage({
   if (!board) notFound();
 
   const sp = user.studentProfile;
-  const where = studentContentWhere(user);
-  const back = { href: "/student", label: "Back to Dashboard" };
+  const where = studentContentWhere(user, board);
 
-  if (!sp || !where || sp.board !== board) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title={BOARD_LABEL[board]} back={back} />
-        <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700">
-          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
-          <p>
-            This section is for {BOARD_LABEL[board]} students. If your board is wrong, please ask
-            the school office to change it.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  if (!sp || !where) notFound();
 
-  const subjects = studentSubjects(user);
+  const subjects = studentSubjects(user, board);
   const counts = await prisma.textbook.groupBy({
     by: ["subjectId"],
     where,
@@ -49,15 +35,23 @@ export default async function StudentBoardPage({
       <PageHeader
         title={`${BOARD_LABEL[board]} subjects`}
         description={`${sp.grade.name}. Choose a subject to open its textbooks and lessons.`}
-        back={back}
-      />
+        back={{ href: "/student", label: "Back to Dashboard" }}
+      >
+        <Link
+          href={`/student/prepare?board=${board.toLowerCase()}`}
+          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+        >
+          <ClipboardList className="h-4 w-4" />
+          Take a test
+        </Link>
+      </PageHeader>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {subjects.map((s) => {
           const n = bookCount.get(s.id) ?? 0;
           return (
             <Link
               key={s.id}
-              href={`/student/subjects/${s.id}`}
+              href={`/student/subjects/${s.id}?board=${board.toLowerCase()}`}
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-400"
             >
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">

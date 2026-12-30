@@ -31,6 +31,7 @@ export default async function StudentTestPage({
     category: test.category,
     lessonLabel: test.lessonLabel,
     topicFilter: test.topicFilter,
+    board: test.board,
     usesSample: test.usesSample,
     generalLevel: test.generalLevel,
   };

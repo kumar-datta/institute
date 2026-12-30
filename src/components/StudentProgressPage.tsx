@@ -49,9 +49,9 @@ export async function StudentProgressPage({
     <div className="space-y-6">
       <PageHeader
         title={student.name}
-        description={`${student.loginId}, ${profile.grade.name} ${profile.section.name}, ${
-          BOARD_LABEL[profile.board]
-        }${profile.mentor ? `, mentor ${profile.mentor.user.name}` : ""}`}
+        description={`${student.loginId}, ${profile.grade.name} ${profile.section.name}${
+          profile.mentor ? `, mentor ${profile.mentor.user.name}` : ""
+        }`}
         back={{ href: basePath, label: "All results" }}
       />
 
@@ -91,6 +91,7 @@ export async function StudentProgressPage({
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="px-4 py-3 font-semibold">Date</th>
+              <th className="px-4 py-3 font-semibold">Board</th>
               <th className="px-4 py-3 font-semibold">Subject</th>
               <th className="px-4 py-3 font-semibold">Lesson</th>
               <th className="px-4 py-3 font-semibold">Type</th>
@@ -101,7 +102,7 @@ export async function StudentProgressPage({
           <tbody className="divide-y divide-slate-100 tabular-nums">
             {tests.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                   No tests taken yet.
                 </td>
               </tr>
@@ -109,6 +110,7 @@ export async function StudentProgressPage({
             {tests.map((t) => (
               <tr key={t.id}>
                 <td className="whitespace-nowrap px-4 py-3">{formatDate(t.submittedAt!)}</td>
+                <td className="whitespace-nowrap px-4 py-3">{BOARD_LABEL[t.board]}</td>
                 <td className="px-4 py-3 font-semibold text-slate-900">{t.subject.name}</td>
                 <td className="px-4 py-3">{t.lessonLabel}</td>
                 <td className="px-4 py-3">{CATEGORY_LABEL[t.category]}</td>

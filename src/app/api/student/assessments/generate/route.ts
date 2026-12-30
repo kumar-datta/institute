@@ -8,6 +8,7 @@ import {
   testsCreatedToday,
 } from "@/lib/assessments";
 import { requireApiRole } from "@/lib/auth";
+import { parseBoard } from "@/lib/boards";
 import { studentSubjects } from "@/lib/student-content";
 
 const CATEGORIES: string[] = Object.values(AssessmentCategory);
@@ -26,8 +27,10 @@ export async function POST(req: NextRequest) {
   if (!body) return fail("Invalid request.");
   const category = text(body.category);
   if (!CATEGORIES.includes(category)) return fail("Choose a question type.");
-  const subject = studentSubjects(user).find((s) => s.id === body.subjectId);
-  if (!subject) return fail("This subject is not part of your class and board.", 403);
+  const board = parseBoard(body.board);
+  if (!board) return fail("Choose CBSE or State Board.");
+  const subject = studentSubjects(user, board).find((s) => s.id === body.subjectId);
+  if (!subject) return fail("This subject is not part of your class.", 403);
 
   const lessonId = text(body.lessonId);
   const max = MAX_QUESTIONS[category as AssessmentCategory];
@@ -42,7 +45,7 @@ export async function POST(req: NextRequest) {
     }
     const result = await createTest({
       studentId: user.id,
-      board: sp.board,
+      board,
       gradeId: sp.gradeId,
       gradeName: sp.grade.name,
       subjectId: subject.id,

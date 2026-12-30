@@ -50,7 +50,6 @@ export default async function AdminStudentsPage({
     guardianName: s.studentProfile?.guardianName ?? "",
     guardianPhone: s.studentProfile?.guardianPhone ?? "",
     email: s.studentProfile?.email ?? "",
-    board: s.studentProfile?.board ?? "STATE",
     mentorId: s.studentProfile?.mentorId ?? "",
     courseType: s.studentProfile?.courseType ?? "FULL_TIME",
     joinedOn: s.studentProfile?.joinedOn ? dayKey(s.studentProfile.joinedOn) : "",
